@@ -94,6 +94,15 @@ def test_verifier_rejects_dependency_without_prerequisite(example_feed):
     assert report.ok is False
 
 
+def test_manipulated_forced_cost_is_rejected(example_feed):
+    payload = _payload(example_feed)
+    payload["certificate"]["forced_cost"] = 0
+    _resign(payload)
+    report = verify_plan(example_feed, payload)
+    assert report.ok is False
+    assert any("forced_cost" in problem or "forced cost" in problem for problem in report.problems)
+
+
 def test_plan_scope_warning_is_explicit(example_feed):
     run = solve_feed(
         example_feed,

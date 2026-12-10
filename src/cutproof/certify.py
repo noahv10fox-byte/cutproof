@@ -418,6 +418,70 @@ def _confirm_optimality(
         report.optimality_method = "independent search"
 
 
+def _forced_cost(instance: CutInstance) -> Fraction:
+    """Recompute the cost of controls forced by single-candidate paths.
+
+    Dependency mode never forces controls, so it returns zero there.
+    """
+    if instance.metric == "risk" or any(instance.requirements) or instance.pre_selected:
+        return Fraction(0)
+    n = len(instance.solver_ids)
+    costs = instance.solver_costs
+    masks = instance.solver_masks
+    path_count = len(instance.solver_paths)
+    universe = (1 << path_count) - 1
+    pre_covered = 0
+    for index in instance.pre_selected:
+        pre_covered |= masks[index]
+    remaining = universe & ~pre_covered
+    active = {
+        index
+        for index in range(n)
+        if masks[index] & remaining and index not in instance.pre_selected
+    }
+    total_forced = Fraction(0)
+    while True:
+        changed = False
+        for control in list(active):
+            if not (masks[control] & remaining):
+                active.remove(control)
+                changed = True
+        ordered = sorted(active)
+        for candidate in ordered:
+            if candidate not in active:
+                continue
+            candidate_mask = masks[candidate] & remaining
+            if not candidate_mask:
+                continue
+            for other in ordered:
+                if other == candidate or other not in active:
+                    continue
+                other_mask = masks[other] & remaining
+                if candidate_mask | other_mask == other_mask and costs[other] <= costs[candidate]:
+                    active.remove(candidate)
+                    changed = True
+                    break
+            if candidate not in active:
+                break
+        forced = None
+        for path in range(path_count):
+            if not (remaining & (1 << path)):
+                continue
+            candidates = [control for control in active if masks[control] & (1 << path)]
+            if len(candidates) == 1:
+                forced = candidates[0]
+                break
+        if forced is not None:
+            remaining &= ~masks[forced]
+            active.discard(forced)
+            total_forced += Fraction(costs[forced], instance.scale)
+            changed = True
+            continue
+        if not changed:
+            break
+    return total_forced
+
+
 def _check_dual(certificate: dict, instance: CutInstance, problems: list[str]) -> bool:
     raw_paths = certificate.get("dual_paths")
     if not isinstance(raw_paths, list):
@@ -456,17 +520,26 @@ def _check_dual(certificate: dict, instance: CutInstance, problems: list[str]) -
     required = _fraction_value(
         certificate.get("required_cost"), "certificate.required_cost", problems
     )
-    forced = _fraction_value(certificate.get("forced_cost", 0), "certificate.forced_cost", problems)
+    claimed_forced = _fraction_value(
+        certificate.get("forced_cost", 0), "certificate.forced_cost", problems
+    )
     solver_lower = _fraction_value(
         certificate.get("solver_lower_bound"), "certificate.solver_lower_bound", problems
     )
     lower = _fraction_value(certificate.get("lower_bound"), "certificate.lower_bound", problems)
-    if required is None or forced is None or solver_lower is None or lower is None:
+    if required is None or claimed_forced is None or solver_lower is None or lower is None:
         return False
     if required != instance.required_cost:
         problems.append("certificate.required_cost does not match the feed")
         return False
-    if solver_lower != forced + total:
+    recomputed_forced = _forced_cost(instance)
+    if claimed_forced != recomputed_forced:
+        problems.append(
+            "certificate.forced_cost does not match the reduced controls: "
+            f"claimed {claimed_forced}, recomputed {recomputed_forced}"
+        )
+        return False
+    if solver_lower != recomputed_forced + total:
         problems.append("certificate.solver_lower_bound does not match forced cost + sum(y)")
         return False
     if lower != required + solver_lower:
