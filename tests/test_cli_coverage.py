@@ -121,9 +121,9 @@ def test_verify_text():
         plan = os.path.join(tmp, "plan.json")
         subprocess.run(
             [sys.executable, "cutproof.py", "solve", feed, "--format", "json"],
-            stdout=open(plan, "w"),
+            stdout=open(plan, "w"),  # noqa: SIM115
             check=False,
-        )  # noqa: SIM115
+        )
         r = _run(["verify", feed, plan])
         assert r.returncode in (0, 1, 2, 3)
 
@@ -143,14 +143,14 @@ def test_diff_text_output():
         b = os.path.join(tmp, "b.json")
         subprocess.run(
             [sys.executable, "cutproof.py", "solve", feed, "--format", "json"],
-            stdout=open(a, "w"),
+            stdout=open(a, "w"),  # noqa: SIM115
             check=False,
-        )  # noqa: SIM115
+        )
         subprocess.run(
             [sys.executable, "cutproof.py", "solve", feed, "--format", "json"],
-            stdout=open(b, "w"),
+            stdout=open(b, "w"),  # noqa: SIM115
             check=False,
-        )  # noqa: SIM115
+        )
         r = _run(["diff", a, b])
         assert r.returncode == 0
 
