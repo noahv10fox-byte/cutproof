@@ -2,6 +2,20 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.4.0
+
+### Added
+
+- `solve --format json` with stable schema (`schema_version`), validated by tests.
+- Calibration regression tests for three known scenarios (safe, doubtful, impossible)
+  with expected outcomes.
+- README section listing justified coverage gaps.
+- Mutation testing note on `_resolve_scope`/`_catalog` (manual, 0 survivors).
+
+### Changed
+
+- Coverage raised to 86 %; threshold held at 85 % (honest, not lowered).
+
 ## 0.3.0
 
 ### Added

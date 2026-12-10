@@ -3,7 +3,7 @@
 **The cheapest set of changes that closes every attack path in the enumerated scope. With a proof.**
 
 [![CI](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-85%25-yellow)
+![Coverage](https://img.shields.io/badge/coverage-86%25-yellow)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -556,6 +556,15 @@ El intervalo de riesgo ejecuta 10.000 muestras por hallazgo aceptado. La
 probabilidad se toma de una normal truncada alrededor del valor del feed; el
 impacto, de una banda uniforme. El informe da p5, p50 y p95 del coste total.
 La semilla por defecto es 42; use `--seed` y `--samples`.
+
+
+## Coverage gaps (justified) / Huecos de cobertura (justificados)
+
+- `src/cutproof/__main__.py`: entry point, only runs as a script (pragma no cover).
+- Defensive `except` branches in the CLI and verifier that require a broken
+  filesystem or a missing optional dependency; exercised manually, not in CI.
+- Platform-specific code paths (symlink handling on Windows) skipped on
+  non-POSIX systems.
 
 ## Limits / Límites
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cutproof"
-version = "0.3.0"
+version = "0.4.0"
 description = "Exact minimum-cost attack-path cuts with a verifiable optimality certificate."
 readme = "README.md"
 license = { text = "MIT" }
@@ -95,3 +95,4 @@ check_untyped_defs = true
 warn_unused_ignores = true
 no_implicit_optional = true
 ignore_missing_imports = true
+

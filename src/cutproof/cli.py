@@ -95,6 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Monte Carlo sample count for the risk interval (default 10000).",
     )
     solve.add_argument("--json", action="store_true", help="Print the plan as JSON")
+    solve.add_argument("--format", choices=("json", "text"), default="text", help="Output format")
     solve.add_argument(
         "--witness",
         action="store_true",
@@ -314,7 +315,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-    if args.json:
+    if args.json or getattr(args, "format", "text") == "json":
         json.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
     else:
