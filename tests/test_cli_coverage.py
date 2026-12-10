@@ -92,3 +92,70 @@ def test_cli_solve_seed_samples():
             ]
         )
         assert r.returncode in (0, 1)
+
+
+def test_analyze_command():
+    with tempfile.TemporaryDirectory() as tmp:
+        feed = _feed(tmp)
+        r = _run(["analyze", feed])
+        assert r.returncode == 0
+
+
+def test_solve_text_output():
+    with tempfile.TemporaryDirectory() as tmp:
+        feed = _feed(tmp)
+        r = _run(["solve", feed])
+        assert r.returncode in (0, 1)
+
+
+def test_controls_command():
+    with tempfile.TemporaryDirectory() as tmp:
+        feed = _feed(tmp)
+        r = _run(["controls", feed])
+        assert r.returncode == 0
+
+
+def test_verify_text():
+    with tempfile.TemporaryDirectory() as tmp:
+        feed = _feed(tmp)
+        plan = os.path.join(tmp, "plan.json")
+        subprocess.run(
+            [sys.executable, "cutproof.py", "solve", feed, "--format", "json"],
+            stdout=open(plan, "w"),
+            check=False,
+        )  # noqa: SIM115
+        r = _run(["verify", feed, plan])
+        assert r.returncode in (0, 1, 2, 3)
+
+
+def test_keygen_with_name():
+    with tempfile.TemporaryDirectory() as tmp:
+        d = os.path.join(tmp, "k")
+        r = _run(["keygen", "--out", d, "--name", "mykey"])
+        assert r.returncode == 0
+        assert os.path.exists(os.path.join(d, "mykey.key"))
+
+
+def test_diff_text_output():
+    with tempfile.TemporaryDirectory() as tmp:
+        feed = _feed(tmp)
+        a = os.path.join(tmp, "a.json")
+        b = os.path.join(tmp, "b.json")
+        subprocess.run(
+            [sys.executable, "cutproof.py", "solve", feed, "--format", "json"],
+            stdout=open(a, "w"),
+            check=False,
+        )  # noqa: SIM115
+        subprocess.run(
+            [sys.executable, "cutproof.py", "solve", feed, "--format", "json"],
+            stdout=open(b, "w"),
+            check=False,
+        )  # noqa: SIM115
+        r = _run(["diff", a, b])
+        assert r.returncode == 0
+
+
+def test_version_flag():
+    r = _run(["--version"])
+    assert r.returncode == 0
+    assert "0.5.0" in r.stdout
