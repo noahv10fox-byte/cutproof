@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 import stat
@@ -265,11 +264,14 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         with open(sign_key, "rb") as handle:
             key_bytes = handle.read()
         if len(key_bytes) == 32:
-            private_key = Ed25519PrivateKey.from_private_bytes(key_bytes)
+            private_key: Ed25519PrivateKey = Ed25519PrivateKey.from_private_bytes(key_bytes)
         else:
             from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-            private_key = load_pem_private_key(key_bytes, password=None)
+            loaded = load_pem_private_key(key_bytes, password=None)
+            if not isinstance(loaded, Ed25519PrivateKey):
+                raise ValueError("sign key must be an ed25519 private key")
+            private_key = loaded
         # Sign the plan hash (the plan hash covers the body without plan_sha256/signature).
         message = payload["plan_sha256"].encode("ascii")
         signature = private_key.sign(message)

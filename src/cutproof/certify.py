@@ -278,12 +278,15 @@ def verify_plan(
             with open(pubkey_path, "rb") as handle:
                 key_bytes = handle.read()
             if len(key_bytes) == 32:
-                pubkey = Ed25519PublicKey.from_public_bytes(key_bytes)
+                pubkey: Ed25519PublicKey = Ed25519PublicKey.from_public_bytes(key_bytes)
             else:
                 # Try PEM.
                 from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
-                pubkey = load_pem_public_key(key_bytes)
+                loaded = load_pem_public_key(key_bytes)
+                if not isinstance(loaded, Ed25519PublicKey):
+                    raise ValueError("public key must be ed25519")
+                pubkey = loaded
             sig_b64 = plan.get("signature") if isinstance(plan, dict) else None
             if not isinstance(sig_b64, str):
                 problems.append("plan has no signature but --pubkey was given")
