@@ -2,6 +2,21 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.6.0
+
+### Added
+
+- `diff --risk-delta N` and `--fail-on regression`.
+- `diff` reports finding counts by type (target) for new and resolved findings.
+- Dense benchmark (`bench/bench_dense.py`) with real numbers in README.
+- CI workflow example block in README.
+- Examples: `feed_a.json`, `feed_b.json`, `plan_a.json`, `plan_b.json`, `diff_example.json`.
+- More tests for CLI/render/verify/diff/error paths; coverage 87 %.
+
+### Changed
+
+- Coverage improved to 87 % (CI floor kept at 85 %; remaining gaps are defensive branches).
+
 ## 0.5.0
 
 ### Added

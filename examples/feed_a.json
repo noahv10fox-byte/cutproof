@@ -1,0 +1,8 @@
+{
+  "accounts": [{"id": "u1", "name": "u1"}],
+  "hosts": [{"id": "h1", "name": "H1"}],
+  "groups": [],
+  "shares": [{"id": "s1", "path": "H1/s1", "host": "h1", "allowed_accounts": ["u1"], "sensitive": true}],
+  "controls": [],
+  "risk": {"start_probability": {"u1": 0.5}, "impact": {"s1": 100}}
+}

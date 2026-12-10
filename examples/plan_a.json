@@ -1,0 +1,88 @@
+{
+  "tool": "cutproof",
+  "format": 2,
+  "schema_version": 2,
+  "fingerprint": "4f4d844d9ccd57a93806b8a024972cf856f655582581ae3d2f39ce5901728500",
+  "feed_sha256": "4067b383202c20b80abfaaff0e5c4d2982d9ece6853c6bd5febe4a29e8400b49",
+  "settings": {
+    "starts": [
+      "u1"
+    ],
+    "targets": [
+      "s1"
+    ],
+    "max_paths": 2000,
+    "max_depth": 12,
+    "budget_nodes": 200000,
+    "time_limit": 10.0,
+    "exclude": [],
+    "require": [],
+    "metric": "risk"
+  },
+  "metric": "risk",
+  "status": "optimal",
+  "optimal": true,
+  "proof": "bound",
+  "total_cost": 0,
+  "lower_bound": "0",
+  "scope_incomplete": false,
+  "scope_complete": false,
+  "paths": {
+    "total": 1,
+    "cuttable": 0,
+    "blind": 1,
+    "truncated": false,
+    "depth_limited": false,
+    "timed_out": false,
+    "accepted": 0
+  },
+  "search": {
+    "nodes": 1,
+    "elapsed_seconds": 0.0
+  },
+  "required": [],
+  "selected": [],
+  "accepted": [],
+  "blind": [
+    {
+      "path": [
+        "u1",
+        "s1"
+      ],
+      "edges": [
+        "can_access_share:u1->s1"
+      ]
+    }
+  ],
+  "accepted_risk": "0",
+  "forced": [],
+  "dominated": [],
+  "irrelevant": [],
+  "certificate": {
+    "lower_bound": "0",
+    "required_cost": 0,
+    "forced_cost": 0,
+    "solver_lower_bound": "0",
+    "dual_paths": [],
+    "dual_paths_total": 0,
+    "dual_loads": []
+  },
+  "witness": [],
+  "witness_total": 0,
+  "blind_spots": [
+    {
+      "path": [
+        "u1",
+        "s1"
+      ],
+      "edges": [
+        "can_access_share:u1->s1"
+      ],
+      "uncuttable": [
+        "can_access_share:u1->s1"
+      ]
+    }
+  ],
+  "blind_spots_total": 1,
+  "plan_sha256": "37f14e880ed114b9d2889b27ddb5d2c68b4bfcea8522f6476b6bd43a9d2fbf2b"
+}

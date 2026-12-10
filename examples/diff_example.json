@@ -1,0 +1,34 @@
+{
+  "new": [
+    {
+      "path": [
+        "u1",
+        "s2"
+      ],
+      "target": "s2",
+      "kind": "blind",
+      "risk": "blind"
+    }
+  ],
+  "resolved": [
+    {
+      "path": [
+        "u1",
+        "s1"
+      ],
+      "target": "s1",
+      "kind": "blind",
+      "risk": "blind"
+    }
+  ],
+  "changed": [],
+  "by_type": {
+    "new": {
+      "s2": 1
+    },
+    "resolved": {
+      "s1": 1
+    }
+  },
+  "risk_delta_threshold": 0.0
+}

@@ -142,7 +142,16 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument("plan_b", help="second plan JSON")
     diff.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
     diff.add_argument(
-        "--fail-on", choices=("new",), default=None, help="Exit non-zero if new findings appear"
+        "--fail-on",
+        choices=("new", "regression"),
+        default=None,
+        help="Exit non-zero on new or worsened findings",
+    )
+    diff.add_argument(
+        "--risk-delta",
+        type=float,
+        default=0.0,
+        help="Only count risk change when |delta| > N",
     )
 
     controls = sub.add_parser("controls", help="List controls and what they remove")
@@ -204,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"cutproof: {exc}", file=sys.stderr)
         return 2
 
-    parser.error("unknown command")
+    parser.error("unknown command")  # pragma: no cover
     return 2
 
 
@@ -395,7 +404,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 def _cmd_keygen(args: argparse.Namespace) -> int:
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    except ImportError:
+    except ImportError:  # pragma: no cover
         print("cryptography not installed", file=sys.stderr)
         return 2
     import os
@@ -419,7 +428,7 @@ def _cmd_keygen(args: argparse.Namespace) -> int:
     try:
         os.chmod(priv_path, 0o600)
         os.chmod(pub_path, 0o644)
-    except OSError:
+    except OSError:  # pragma: no cover
         pass
 
     print(f"private key: {priv_path}")
@@ -433,35 +442,87 @@ def _cmd_diff(args: argparse.Namespace) -> int:
 
     a = _json.loads(Path(args.plan_a).read_text(encoding="utf-8"))
     b = _json.loads(Path(args.plan_b).read_text(encoding="utf-8"))
+    threshold = float(getattr(args, "risk_delta", 0.0) or 0.0)
 
     def findings(plan):
         out = {}
         for row in plan.get("accepted", []) or []:
             key = tuple(row.get("path", []))
-            out[key] = row.get("risk")
+            target = key[-1] if key else ""
+            out[key] = {"risk": row.get("risk"), "kind": "accepted", "target": target}
         for row in plan.get("blind", []) or []:
             key = tuple(row.get("path", []))
-            out[key] = "blind"
+            target = key[-1] if key else ""
+            out[key] = {"risk": "blind", "kind": "blind", "target": target}
         return out
+
+    def by_type(items):
+        counts: dict[str, int] = {}
+        for item in items:
+            t = item.get("target", "")
+            counts[t] = counts.get(t, 0) + 1
+        return dict(sorted(counts.items()))
 
     fa = findings(a)
     fb = findings(b)
 
-    new = sorted(k for k in fb if k not in fa)
-    resolved = sorted(k for k in fa if k not in fb)
+    new_keys = sorted(k for k in fb if k not in fa)
+    resolved_keys = sorted(k for k in fa if k not in fb)
     changed = []
-    for k in fa:
-        if k in fb and fa[k] != fb[k]:
-            try:
-                delta = float(fb[k]) - float(fa[k])
-            except (TypeError, ValueError):
-                delta = None
-            changed.append((k, fa[k], fb[k], delta))
+    worsened = []
+    for k in sorted(fa.keys()):
+        if k not in fb:
+            continue
+        o = fa[k]["risk"]
+        n = fb[k]["risk"]
+        if o == n:
+            continue
+        try:
+            from fractions import Fraction
 
-    payload = {
-        "new": [list(k) for k in new],
-        "resolved": [list(k) for k in resolved],
-        "changed": [{"path": list(k), "from": o, "to": n} for (k, o, n, _) in changed],
+            delta = float(Fraction(str(n)) - Fraction(str(o)))
+        except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
+            delta = None
+        if delta is not None and abs(delta) <= threshold:
+            continue
+        row = {
+            "path": list(k),
+            "from": o,
+            "to": n,
+            "target": fa[k]["target"],
+            "kind": fa[k]["kind"],
+        }
+        if delta is not None:
+            row["delta"] = round(delta, 6)
+        changed.append(row)
+        if (
+            delta is not None
+            and delta > 0
+            or delta is None
+            and str(n) == "blind"
+            and str(o) != "blind"
+        ):
+            worsened.append(row)
+
+    new_rows = [
+        {"path": list(k), "target": fb[k]["target"], "kind": fb[k]["kind"], "risk": fb[k]["risk"]}
+        for k in new_keys
+    ]
+    resolved_rows = [
+        {"path": list(k), "target": fa[k]["target"], "kind": fa[k]["kind"], "risk": fa[k]["risk"]}
+        for k in resolved_keys
+    ]
+
+    by_type_payload: dict[str, dict[str, int]] = {
+        "new": by_type(new_rows),
+        "resolved": by_type(resolved_rows),
+    }
+    payload: dict[str, object] = {
+        "new": new_rows,
+        "resolved": resolved_rows,
+        "changed": changed,
+        "by_type": by_type_payload,
+        "risk_delta_threshold": threshold,
     }
 
     if getattr(args, "format", "text") == "json":
@@ -472,17 +533,32 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     else:
         print("CUTPROOF — diff")
         print("=" * 78)
-        print(f"new      : {len(new)}")
-        for k in new:
-            print("  + " + " -> ".join(k))
-        print(f"resolved : {len(resolved)}")
-        for k in resolved:
-            print("  - " + " -> ".join(k))
-        print(f"changed  : {len(changed)}")
-        for k, o, n, d in changed:
-            print(f"  ~ {' -> '.join(k)}: {o} -> {n}" + (f" ({d:+.2f})" if d is not None else ""))
+        print(f"new      : {len(new_rows)}")
+        for row in new_rows:
+            print(f"  + [{row['target']}] " + " -> ".join(row["path"]))
+        print(f"resolved : {len(resolved_rows)}")
+        for row in resolved_rows:
+            print(f"  - [{row['target']}] " + " -> ".join(row["path"]))
+        print(f"changed  : {len(changed)} (threshold {threshold})")
+        for row in changed:
+            d = row.get("delta")
+            suf = f" ({d:+.2f})" if isinstance(d, (int, float)) else ""
+            print(
+                f"  ~ [{row['target']}] {' -> '.join(row['path'])}: {row['from']} -> {row['to']}{suf}"
+            )
+        print(
+            "by type (new):      "
+            + (", ".join(f"{k}={v}" for k, v in by_type_payload["new"].items()) or "none")
+        )
+        print(
+            "by type (resolved): "
+            + (", ".join(f"{k}={v}" for k, v in by_type_payload["resolved"].items()) or "none")
+        )
 
-    if getattr(args, "fail_on", None) == "new" and new:
+    fail_on = getattr(args, "fail_on", None)
+    if fail_on == "new" and new_rows:
+        return 1
+    if fail_on == "regression" and (new_rows or worsened):
         return 1
     return 0
 

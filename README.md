@@ -600,6 +600,42 @@ python cutproof.py verify feed.json plan.json --pubkey keys/cutproof.pub
 
 The private key file is created with mode 600 when the OS supports it.
 
+
+## Diff with threshold and by-type / Diferencial con umbral y por tipo
+
+```bash
+python cutproof.py diff plan_a.json plan_b.json --risk-delta 5 --fail-on regression
+python cutproof.py diff plan_a.json plan_b.json --format json
+```
+
+- `--risk-delta N`: a risk change only counts when |delta| > N.
+- `--fail-on regression`: fails when findings worsen, not only when new ones appear.
+- The report shows counts by finding type (target) for new and resolved findings.
+
+## Dense benchmark / Banco denso
+
+Measured on: Intel64 Family 6 Model 151, AMD64, Windows, Python 3.10.11. Graphs are dense (cross-reach, nested groups, local admins). Enumeration is capped at 2000 paths by default; `scope_complete` reports whether the whole space was covered.
+
+| Units | Nodes (approx.) | Paths | Time (s) | Peak memory (MB) | Complete |
+|---:|---:|---:|---:|---:|:---|
+| 25 | 100 | 515 | 0.018 | 0.63 | no |
+| 50 | 200 | 1140 | 0.053 | 1.27 | no |
+| 75 | 300 | 1765 | 0.106 | 1.81 | no |
+| 125 | 500 | 2000 (cap) | 0.195 | 2.72 | no |
+| 250 | 1000 | 2000 (cap) | 0.510 | 4.29 | no |
+
+The bottleneck is path enumeration, not the solver. Dense graphs explode the number of simple paths; the caps keep it bounded and report `scope_incomplete`. Time stays under 5 s; growth is roughly linear in the capped range.
+
+## Using cutproof in client CI / Uso en la CI del cliente
+
+```yaml
+- name: cutproof diff
+  run: |
+    python cutproof.py solve posture_before.json --metric risk --format json > before.json
+    python cutproof.py solve posture_after.json --metric risk --format json > after.json
+    python cutproof.py diff before.json after.json --fail-on regression --risk-delta 5
+```
+
 ## Limits / Límites
 
 - The cut is optimal only over the enumerated paths. A capped, depth-limited or
