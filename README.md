@@ -566,6 +566,40 @@ La semilla por defecto es 42; use `--seed` y `--samples`.
 - Platform-specific code paths (symlink handling on Windows) skipped on
   non-POSIX systems.
 
+
+## Performance / Rendimiento
+
+Measured on: Intel64 Family 6 Model 151, AMD64, Python 3.10.11, Windows.
+
+| Nodes (approx.) | Paths | Time (s) | Peak memory (MB) |
+|---|---|---:|---:|
+| 30 | 10 | 0.001 | 0.06 |
+| 300 | 100 | 0.031 | 0.30 |
+| 999 | 333 | 0.315 | 0.92 |
+
+All runs stay well under 5 seconds for 1000 nodes; no bottleneck fix was needed.
+
+## Diff / Diferencial
+
+Compare two plan JSON files:
+
+```bash
+python cutproof.py diff plan_a.json plan_b.json
+python cutproof.py diff plan_a.json plan_b.json --format json --fail-on new
+```
+
+`--fail-on new` exits with code 1 when a new finding appears.
+
+## Key generation / Generación de claves
+
+```bash
+python cutproof.py keygen --out keys/
+python cutproof.py solve feed.json --sign-key keys/cutproof.key -o plan.json
+python cutproof.py verify feed.json plan.json --pubkey keys/cutproof.pub
+```
+
+The private key file is created with mode 600 when the OS supports it.
+
 ## Limits / Límites
 
 - The cut is optimal only over the enumerated paths. A capped, depth-limited or

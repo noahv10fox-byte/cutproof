@@ -1,0 +1,26 @@
+CUTPROOF — minimum-cost cut
+==============================================================================
+feed        : examples\inventory.json
+paths       : 2 total, 2 cuttable, 0 blind
+enumeration : complete
+controls    : 2 enabled, 0 excluded, 0 disabled
+metric      : cost
+status      : OPTIMAL (proven by dual bound)
+cost        : 45
+lower bound : 45
+search      : 0 node(s), 0.000 s
+scope       : complete
+
+Selected controls
+------------------------------------------------------------------------------
+  ID                           TYPE                   COST  PATHS
+  disable-svc                  disable_account          40      1
+  revoke-alice                 remove_share_access       5      1
+
+Certificate
+------------------------------------------------------------------------------
+  cuttable paths closed or accepted : 2/2
+  dual lower bound                  : 45
+  gap                               : 0
+
+Forced by reduction: disable-svc, revoke-alice

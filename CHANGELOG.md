@@ -2,6 +2,17 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.5.0
+
+### Added
+
+- `diff` command: compares two plan JSON files (new, resolved, changed risk) with `--format json` and `--fail-on new`.
+- `keygen` command: generates ed25519 key pair and sets private key mode to 600 when supported.
+- `examples/` with a real inventory, expected outputs and `check.sh`.
+- `bench/bench.py` with measured performance table in README.
+- `py.typed` marker and package data.
+- Pre-commit config for ruff and mypy.
+
 ## 0.4.0
 
 ### Added

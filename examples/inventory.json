@@ -1,0 +1,17 @@
+{
+  "accounts": [
+    {"id": "alice", "name": "Alice"},
+    {"id": "svc-backup", "name": "Backup service"}
+  ],
+  "hosts": [
+    {"id": "filesrv", "name": "File server", "reachable_accounts": ["alice", "svc-backup"], "local_admin_accounts": ["svc-backup"]}
+  ],
+  "groups": [],
+  "shares": [
+    {"id": "payroll", "path": "//filesrv/payroll", "host": "filesrv", "allowed_accounts": ["alice"], "sensitive": true, "sensitivity": "critical"}
+  ],
+  "controls": [
+    {"id": "revoke-alice", "type": "remove_share_access", "principal": "alice", "share": "payroll", "cost": 5},
+    {"id": "disable-svc", "type": "disable_account", "account": "svc-backup", "cost": 40}
+  ]
+}

@@ -133,6 +133,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional ed25519 public key to verify a signed plan",
     )
 
+    keygen = sub.add_parser("keygen", help="Generate an ed25519 key pair")
+    keygen.add_argument("--out", required=True, help="Output directory or base path")
+    keygen.add_argument("--name", default="cutproof", help="Key file base name")
+
+    diff = sub.add_parser("diff", help="Compare two plan JSON files")
+    diff.add_argument("plan_a", help="first plan JSON")
+    diff.add_argument("plan_b", help="second plan JSON")
+    diff.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
+    diff.add_argument(
+        "--fail-on", choices=("new",), default=None, help="Exit non-zero if new findings appear"
+    )
+
     controls = sub.add_parser("controls", help="List controls and what they remove")
     controls.add_argument("feed", help="posture + controls JSON")
 
@@ -179,6 +191,10 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_solve(args)
         if args.command == "verify":
             return _cmd_verify(args)
+        if args.command == "keygen":
+            return _cmd_keygen(args)
+        if args.command == "diff":
+            return _cmd_diff(args)
         if args.command == "controls":
             return _cmd_controls(args)
     except FeedError as exc:
@@ -374,6 +390,101 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         if report.signature_state == "ok":
             return 0 if report.ok else 1
     return 0 if report.ok else 1
+
+
+def _cmd_keygen(args: argparse.Namespace) -> int:
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    except ImportError:
+        print("cryptography not installed", file=sys.stderr)
+        return 2
+    import os
+    from pathlib import Path as _P
+
+    out = _P(args.out)
+    if out.is_dir() or str(out).endswith(os.sep) or not out.suffix:
+        out.mkdir(parents=True, exist_ok=True)
+        priv_path = out / f"{args.name}.key"
+        pub_path = out / f"{args.name}.pub"
+    else:
+        priv_path = out
+        pub_path = out.with_suffix(".pub")
+
+    key = Ed25519PrivateKey.generate()
+    priv_bytes = key.private_bytes_raw()
+    pub_bytes = key.public_key().public_bytes_raw()
+
+    priv_path.write_bytes(priv_bytes)
+    pub_path.write_bytes(pub_bytes)
+    try:
+        os.chmod(priv_path, 0o600)
+        os.chmod(pub_path, 0o644)
+    except OSError:
+        pass
+
+    print(f"private key: {priv_path}")
+    print(f"public key : {pub_path}")
+    print("use: solve --sign-key", priv_path, "  /  verify --pubkey", pub_path)
+    return 0
+
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    import json as _json
+
+    a = _json.loads(Path(args.plan_a).read_text(encoding="utf-8"))
+    b = _json.loads(Path(args.plan_b).read_text(encoding="utf-8"))
+
+    def findings(plan):
+        out = {}
+        for row in plan.get("accepted", []) or []:
+            key = tuple(row.get("path", []))
+            out[key] = row.get("risk")
+        for row in plan.get("blind", []) or []:
+            key = tuple(row.get("path", []))
+            out[key] = "blind"
+        return out
+
+    fa = findings(a)
+    fb = findings(b)
+
+    new = sorted(k for k in fb if k not in fa)
+    resolved = sorted(k for k in fa if k not in fb)
+    changed = []
+    for k in fa:
+        if k in fb and fa[k] != fb[k]:
+            try:
+                delta = float(fb[k]) - float(fa[k])
+            except (TypeError, ValueError):
+                delta = None
+            changed.append((k, fa[k], fb[k], delta))
+
+    payload = {
+        "new": [list(k) for k in new],
+        "resolved": [list(k) for k in resolved],
+        "changed": [{"path": list(k), "from": o, "to": n} for (k, o, n, _) in changed],
+    }
+
+    if getattr(args, "format", "text") == "json":
+        import json as _j
+
+        _j.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+    else:
+        print("CUTPROOF — diff")
+        print("=" * 78)
+        print(f"new      : {len(new)}")
+        for k in new:
+            print("  + " + " -> ".join(k))
+        print(f"resolved : {len(resolved)}")
+        for k in resolved:
+            print("  - " + " -> ".join(k))
+        print(f"changed  : {len(changed)}")
+        for k, o, n, d in changed:
+            print(f"  ~ {' -> '.join(k)}: {o} -> {n}" + (f" ({d:+.2f})" if d is not None else ""))
+
+    if getattr(args, "fail_on", None) == "new" and new:
+        return 1
+    return 0
 
 
 def _cmd_controls(args: argparse.Namespace) -> int:

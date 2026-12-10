@@ -479,6 +479,7 @@ def plan_payload(run: Run) -> dict:
             for control in selected
         ],
         "accepted": _accepted_rows(run),
+        "blind": [{"path": list(path[0].nodes), "edges": list(path[1])} for path in run.blind],
         "accepted_risk": str(run.accepted_cost),
         "forced": sorted(control.id for control in run.forced),
         "dominated": sorted(control.id for control in run.dominated),
