@@ -4,6 +4,7 @@ import copy
 
 from cutproof.certify import verify_plan
 from cutproof.feed import default_starts, default_targets
+from cutproof.fingerprint import document_hash
 from cutproof.report import plan_payload
 from cutproof.solver import solve_feed
 
@@ -11,6 +12,12 @@ from cutproof.solver import solve_feed
 def _payload(example_feed):
     run = solve_feed(example_feed, default_starts(example_feed), default_targets(example_feed))
     return plan_payload(run)
+
+
+def _resign(payload):
+    payload.pop("plan_sha256", None)
+    payload["plan_sha256"] = document_hash(payload)
+    return payload
 
 
 def test_valid_plan_is_confirmed(example_feed):
@@ -64,6 +71,7 @@ def test_plan_without_optimality_claim_only_needs_a_valid_cut(example_feed):
     payload = _payload(example_feed)
     payload["optimal"] = False
     payload["proof"] = "none"
+    _resign(payload)
     report = verify_plan(example_feed, payload)
     assert report.ok is True
     assert report.optimal_claimed is False
@@ -89,6 +97,7 @@ def test_changed_feed_breaks_the_fingerprint(example_feed):
 def test_old_plan_without_fingerprint_warns(example_feed):
     payload = _payload(example_feed)
     payload.pop("fingerprint")
+    _resign(payload)
     report = verify_plan(example_feed, payload)
     assert report.ok is True
     assert report.fingerprint_match is None

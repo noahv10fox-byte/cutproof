@@ -1,16 +1,40 @@
-"""Independent verification of a saved cut plan."""
+"""Independent verification of a saved cut plan.
+
+This module never imports the solver. It re-builds the instance with
+``instance.build_instance`` (feed, graph, paths, dependencies, risk scaling)
+and checks the plan's claims from first principles:
+
+* schema version, feed SHA-256 and plan SHA-256,
+* selected controls, required controls and dependencies,
+* every cuttable path is cut or its risk is accepted,
+* the cost is exactly the selected controls plus accepted risk,
+* the dual certificate is feasible and its value matches the bound,
+* if the plan claims optimality and the bound is not tight, an independent
+  branch and bound confirms that no cheaper cut exists.
+"""
 
 from __future__ import annotations
 
+import copy
+import time
 from dataclasses import dataclass, field
-from typing import Any
+from fractions import Fraction
+from typing import Any, Sequence
 
-from .controls import build_control_index
-from .feed import Feed, default_starts, default_targets
-from .fingerprint import instance_fingerprint
-from .graph import build_graph
-from .paths import Path, enumerate_paths
-from .solver import solve_feed
+from .feed import Feed, canonical_hash
+from .fingerprint import document_hash
+from .instance import CutInstance, build_instance
+from .models import Control
+from .paths import Path
+
+PLAN_SCHEMA = 2
+
+
+def _popcount(value: int) -> int:
+    try:
+        return value.bit_count()
+    except AttributeError:  # pragma: no cover - Python 3.9
+        return bin(value).count("1")
 
 
 @dataclass
@@ -21,25 +45,22 @@ class VerifyReport:
     paths_match: bool
     optimal_claimed: bool
     optimal_confirmed: bool
-    recomputed_cost: int
+    recomputed_cost: Fraction
     checked_paths: int
     fingerprint_match: bool | None = None
+    schema_match: bool = False
+    feed_hash_match: bool = False
+    plan_hash_match: bool = False
+    optimality_method: str = ""
+    scope_incomplete: bool = False
     surviving_closable: list[Path] = field(default_factory=list)
     residual: list[Path] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    recomputed_optimum: int | None = None
+    recomputed_optimum: Fraction | None = None
 
 
-def verify_plan(
-    feed: Feed, plan: Any, *, allow_unconfirmed: bool = False
-) -> VerifyReport:
-    """Re-derive everything from the feed and compare it with the plan.
-
-    A plan is a claim: "these controls cut every cuttable path for this cost,
-    and that cost is optimal for this feed". This function checks that claim
-    from scratch, including required/excluded controls and the feed fingerprint.
-    """
+def verify_plan(feed: Feed, plan: Any, *, allow_unconfirmed: bool = False) -> VerifyReport:
     problems: list[str] = []
     warnings: list[str] = []
     report = VerifyReport(
@@ -49,212 +70,196 @@ def verify_plan(
         paths_match=True,
         optimal_claimed=False,
         optimal_confirmed=False,
-        recomputed_cost=0,
+        recomputed_cost=Fraction(0),
         checked_paths=0,
-        fingerprint_match=None,
     )
 
     if not isinstance(plan, dict):
         report.problems.append("plan must be a JSON object")
         return report
 
+    # --- integrity: schema, feed hash, plan hash -------------------------
+    schema = plan.get("schema_version")
+    report.schema_match = schema == PLAN_SCHEMA and plan.get("format") == PLAN_SCHEMA
+    if not report.schema_match:
+        problems.append(f"plan must carry schema_version {PLAN_SCHEMA} and format {PLAN_SCHEMA}")
+
+    expected_feed_hash = canonical_hash(feed.data)
+    claimed_feed_hash = plan.get("feed_sha256")
+    report.feed_hash_match = isinstance(claimed_feed_hash, str) and (
+        claimed_feed_hash == expected_feed_hash
+    )
+    if not report.feed_hash_match:
+        problems.append("feed SHA-256 does not match the plan (feed changed or was not hashed)")
+
+    claimed_plan_hash = plan.get("plan_sha256")
+    without_hash = copy.deepcopy(plan)
+    without_hash.pop("plan_sha256", None)
+    expected_plan_hash = document_hash(without_hash)
+    report.plan_hash_match = isinstance(claimed_plan_hash, str) and (
+        claimed_plan_hash == expected_plan_hash
+    )
+    if not report.plan_hash_match:
+        problems.append("plan SHA-256 does not match the plan body (plan was edited)")
+
     settings = plan.get("settings")
     if not isinstance(settings, dict):
-        report.problems.append("plan has no settings object")
-        return report
+        problems.append("plan has no settings object")
+        return _finish(report, problems, warnings)
 
-    starts = settings.get("starts") or default_starts(feed)
-    targets = settings.get("targets") or default_targets(feed)
-    if not isinstance(starts, list) or not all(isinstance(s, str) for s in starts):
-        report.problems.append("settings.starts must be a list of node ids")
-        return report
-    if not isinstance(targets, list) or not all(isinstance(t, str) for t in targets):
-        report.problems.append("settings.targets must be a list of node ids")
-        return report
+    metric = settings.get("metric", plan.get("metric", "cost"))
+    if metric not in ("cost", "risk"):
+        problems.append("settings.metric must be 'cost' or 'risk'")
+        return _finish(report, problems, warnings)
+    if plan.get("metric", metric) != metric:
+        problems.append("plan.metric and settings.metric disagree")
+
+    starts = settings.get("starts")
+    targets = settings.get("targets")
+    if starts is not None and (
+        not isinstance(starts, list) or not all(isinstance(item, str) for item in starts)
+    ):
+        problems.append("settings.starts must be a list of node ids")
+        return _finish(report, problems, warnings)
+    if targets is not None and (
+        not isinstance(targets, list) or not all(isinstance(item, str) for item in targets)
+    ):
+        problems.append("settings.targets must be a list of node ids")
+        return _finish(report, problems, warnings)
 
     max_paths = _positive_int(settings.get("max_paths"), 2000, "max_paths", problems)
     max_depth = _positive_int(settings.get("max_depth"), 12, "max_depth", problems)
-    budget_nodes = _positive_int(
-        settings.get("budget_nodes"), 200_000, "budget_nodes", problems
-    )
+    budget_nodes = _positive_int(settings.get("budget_nodes"), 200_000, "budget_nodes", problems)
     time_limit = settings.get("time_limit", 10.0)
-    if (
-        not isinstance(time_limit, (int, float))
-        or isinstance(time_limit, bool)
-        or time_limit <= 0
-    ):
+    if not isinstance(time_limit, (int, float)) or isinstance(time_limit, bool) or time_limit <= 0:
         problems.append("settings.time_limit must be a positive number")
         time_limit = 10.0
-
     exclude = _id_list(settings.get("exclude", []), "exclude", problems)
     require = _id_list(settings.get("require", []), "require", problems)
 
-    raw_selected = plan.get("selected", [])
-    if not isinstance(raw_selected, list):
-        problems.append("plan.selected must be a list")
-        return report
-    selected_ids: list[str] = []
-    for entry in raw_selected:
-        if isinstance(entry, str):
-            selected_ids.append(entry)
-        elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
-            selected_ids.append(entry["id"])
-        else:
-            problems.append(f"plan.selected entry is not a control id: {entry!r}")
-
-    if len(set(selected_ids)) != len(selected_ids):
-        problems.append("plan selects the same control more than once")
-    selected_ids = list(dict.fromkeys(selected_ids))
-
-    by_id = {control.id: control for control in feed.controls}
-    selected = []
-    for control_id in selected_ids:
-        control = by_id.get(control_id)
-        if control is None:
-            problems.append(f"selected control {control_id!r} does not exist")
-        elif not control.enabled:
-            problems.append(f"selected control {control_id!r} is disabled")
-        else:
-            selected.append(control)
-
-    for control_id in require:
-        if control_id not in selected_ids:
-            problems.append(f"required control {control_id!r} is not selected")
-    for control_id in exclude:
-        if control_id in selected_ids:
-            problems.append(f"plan selects excluded control {control_id!r}")
-
-    graph = build_graph(feed)
     try:
-        pathset = enumerate_paths(
-            graph, starts, targets, max_paths=max_paths, max_depth=max_depth
+        instance = build_instance(
+            feed,
+            starts,
+            targets,
+            max_paths=max_paths,
+            max_depth=max_depth,
+            budget_nodes=budget_nodes,
+            time_limit=float(time_limit),
+            exclude=exclude,
+            require=require,
+            metric=metric,
         )
     except ValueError as exc:
-        problems.append(str(exc))
-        return report
-    report.checked_paths = len(pathset.paths)
+        problems.append(f"cannot rebuild the instance: {exc}")
+        return _finish(report, problems, warnings)
 
-    catalog = tuple(
-        control
-        for control in feed.controls
-        if control.enabled and control.id not in set(exclude)
-    )
-    index = build_control_index(graph, catalog)
-
-    expected_fingerprint = instance_fingerprint(graph, index, catalog, settings)
+    report.checked_paths = len(instance.paths.paths)
+    report.scope_incomplete = instance.scope_incomplete
     claimed_fingerprint = plan.get("fingerprint")
-    if isinstance(claimed_fingerprint, str):
-        report.fingerprint_match = claimed_fingerprint == expected_fingerprint
+    if claimed_fingerprint is None:
+        report.fingerprint_match = None
+        warnings.append("plan has no fingerprint; instance drift cannot be checked")
+    else:
+        report.fingerprint_match = claimed_fingerprint == instance.fingerprint
         if not report.fingerprint_match:
-            problems.append(
-                "feed or scope changed since the plan was generated "
-                "(fingerprint mismatch)"
-            )
-    else:
-        warnings.append("plan has no fingerprint; feed drift cannot be checked")
+            problems.append("instance fingerprint does not match the rebuilt instance")
 
-    removed: set[str] = set()
-    for control in selected:
-        removed.update(index.by_control.get(control.id, ()))
+    selected_ids, selected = _parse_selected(plan, feed, instance, problems)
+    _check_required(instance, selected_ids, problems)
+    _check_dependencies(instance, selected_ids, problems)
+    accepted = _parse_accepted(plan, instance, problems)
 
-    for path in pathset.paths:
-        if not any(edge_id not in removed for edge_id in path.edges):
+    # --- feasibility and exact cost --------------------------------------
+    covered = set()
+    selected_covers: dict[str, set[int]] = {control.id: set() for control in selected}
+    for path_index, path in enumerate(instance.solver_paths):
+        for control in selected:
+            if any(control.id in instance.index.by_edge.get(edge_id, ()) for edge_id in path.edges):
+                selected_covers[control.id].add(path_index)
+                covered.add(path_index)
+                break
+
+    accepted_indices: set[int] = set()
+    recomputed: Fraction = sum((Fraction(control.cost) for control in selected), Fraction(0))
+    for path_index, risk in accepted.items():
+        path = instance.solver_paths[path_index]
+        if path_index in covered:
+            problems.append(f"path {_path_text(path)} is both cut and marked as accepted risk")
             continue
-        uncuttable = [
-            edge_id for edge_id in path.edges if not index.by_edge.get(edge_id)
-        ]
-        if uncuttable:
-            report.residual.append(path)
-        else:
-            report.surviving_closable.append(path)
+        accepted_indices.add(path_index)
+        recomputed += risk
 
-    report.cut_valid = not report.surviving_closable
-    if report.surviving_closable:
-        problems.append(
-            f"{len(report.surviving_closable)} cuttable path(s) survive the selected controls"
-        )
+    surviving: list[Path] = []
+    for path_index, path in enumerate(instance.solver_paths):
+        if path_index not in covered and path_index not in accepted_indices:
+            surviving.append(path)
 
-    report.recomputed_cost = sum(control.cost for control in selected)
-    claimed_cost = plan.get("total_cost")
-    if isinstance(claimed_cost, bool) or not isinstance(claimed_cost, int):
-        problems.append("plan.total_cost is missing or not an integer")
-    else:
-        report.cost_matches = claimed_cost == report.recomputed_cost
+    report.surviving_closable = surviving
+    report.residual = [path for path, _ in instance.blind]
+    report.cut_valid = not surviving
+    if surviving:
+        problems.append(f"{len(surviving)} cuttable path(s) survive: neither cut nor accepted")
+
+    claimed_cost = _fraction_value(plan.get("total_cost"), "plan.total_cost", problems)
+    if claimed_cost is not None:
+        report.cost_matches = claimed_cost == recomputed
         if not report.cost_matches:
-            problems.append(
-                f"plan claims cost {claimed_cost}, selected controls cost {report.recomputed_cost}"
-            )
+            problems.append(f"plan claims cost {claimed_cost}, recomputed {recomputed}")
+    report.recomputed_cost = recomputed
 
-    plan_paths = plan.get("paths")
-    claimed_total = None
-    if isinstance(plan_paths, dict):
-        claimed_total = plan_paths.get("total")
-        claimed_blind = plan_paths.get("blind")
-        if isinstance(claimed_blind, int) and claimed_blind != len(report.residual):
-            warnings.append(
-                f"plan lists {claimed_blind} blind path(s); the feed has {len(report.residual)}"
+    claimed_paths = plan.get("paths")
+    if isinstance(claimed_paths, dict):
+        claimed_total = claimed_paths.get("total")
+        if isinstance(claimed_total, int) and claimed_total != len(instance.paths.paths):
+            report.paths_match = False
+            problems.append(
+                f"plan was built over {claimed_total} path(s); the feed now yields "
+                f"{len(instance.paths.paths)}"
             )
-    if isinstance(claimed_total, int) and claimed_total != len(pathset.paths):
-        report.paths_match = False
-        problems.append(
-            f"plan was built over {claimed_total} path(s); the feed now yields {len(pathset.paths)}"
-        )
+        claimed_blind = claimed_paths.get("blind")
+        if isinstance(claimed_blind, int) and claimed_blind != len(instance.blind):
+            warnings.append(
+                f"plan lists {claimed_blind} blind path(s); the feed has {len(instance.blind)}"
+            )
+    else:
+        problems.append("plan.paths is missing or not an object")
+
+    if plan.get("scope_complete") is True:
+        if instance.blind:
+            problems.append("plan claims a complete scope but blind paths remain")
+        if instance.scope_incomplete:
+            problems.append(
+                "plan claims a complete scope but enumeration is capped, depth-limited or timed out"
+            )
+    if plan.get("scope_incomplete") is False and instance.scope_incomplete:
+        problems.append("plan claims a complete enumeration, but this feed does not have one")
+    if plan.get("scope_incomplete") is True:
+        warnings.append("plan scope is incomplete: optimality is only over the enumerated paths")
 
     report.optimal_claimed = bool(plan.get("optimal"))
     if report.optimal_claimed:
-        if not (report.cut_valid and report.cost_matches and report.paths_match):
+        if not report.cut_valid or not report.cost_matches or not report.paths_match:
             report.optimal_confirmed = False
         else:
-            try:
-                rerun = solve_feed(
-                    feed,
-                    starts,
-                    targets,
-                    max_paths=max_paths,
-                    max_depth=max_depth,
-                    budget_nodes=budget_nodes,
-                    time_limit=float(time_limit),
-                    exclude=exclude,
-                    require=require,
-                )
-            except ValueError as exc:
-                problems.append(f"could not re-solve with the plan settings: {exc}")
-                rerun = None
-            if rerun is not None:
-                report.recomputed_optimum = rerun.total_cost
-                if rerun.result.optimal and rerun.total_cost == report.recomputed_cost:
-                    report.optimal_confirmed = True
-                elif (
-                    rerun.result.optimal
-                    and rerun.total_cost < report.recomputed_cost
-                ):
-                    problems.append(
-                        "plan is not optimal: a cheaper cut costs "
-                        f"{rerun.total_cost}"
-                    )
-                elif rerun.result.optimal:
-                    problems.append(
-                        "re-solve optimum is higher than the plan cost; the path scope differs"
-                    )
-                elif allow_unconfirmed:
-                    warnings.append(
-                        "optimality could not be confirmed within the search budget"
-                    )
-                else:
-                    problems.append(
-                        "optimality could not be confirmed within the search budget"
-                    )
-
-    if plan.get("scope_complete") is True:
-        if report.residual:
-            problems.append(
-                f"plan claims a complete scope but {len(report.residual)} path(s) cannot be cut"
-            )
-        if pathset.truncated or pathset.depth_limited:
-            problems.append(
-                "plan claims a complete scope but the path enumeration is capped or depth-limited"
+            _confirm_optimality(
+                plan,
+                instance,
+                accepted,
+                recomputed,
+                selected,
+                report,
+                problems,
+                warnings,
+                budget_nodes=budget_nodes,
+                time_limit=float(time_limit),
+                allow_unconfirmed=allow_unconfirmed,
             )
 
+    return _finish(report, problems, warnings)
+
+
+def _finish(report: VerifyReport, problems: list[str], warnings: list[str]) -> VerifyReport:
     report.problems = problems
     report.warnings = warnings
     report.ok = (
@@ -262,9 +267,355 @@ def verify_plan(
         and report.cut_valid
         and report.cost_matches
         and report.paths_match
+        and report.schema_match
+        and report.feed_hash_match
+        and report.plan_hash_match
         and report.fingerprint_match is not False
     )
     return report
+
+
+def _parse_selected(
+    plan: dict, feed: Feed, instance: CutInstance, problems: list[str]
+) -> tuple[set[str], list[Control]]:
+    raw = plan.get("selected", [])
+    if not isinstance(raw, list):
+        problems.append("plan.selected must be a list")
+        return set(), []
+    ids: list[str] = []
+    for entry in raw:
+        if isinstance(entry, str):
+            ids.append(entry)
+        elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            ids.append(entry["id"])
+        else:
+            problems.append(f"plan.selected entry is not a control id: {entry!r}")
+    if len(set(ids)) != len(ids):
+        problems.append("plan selects the same control more than once")
+    ids = list(dict.fromkeys(ids))
+    by_id = {control.id: control for control in feed.controls}
+    catalog_ids = {control.id for control in instance.catalog}
+    selected: list[Control] = []
+    excluded = set(instance.settings.get("exclude", ()))
+    for control_id in ids:
+        control = by_id.get(control_id)
+        if control is None:
+            problems.append(f"selected control {control_id!r} does not exist")
+        elif control_id in excluded:
+            problems.append(f"plan selects excluded control {control_id!r}")
+        elif control_id not in catalog_ids:
+            problems.append(f"selected control {control_id!r} is disabled")
+        else:
+            selected.append(control)
+    return set(ids), selected
+
+
+def _check_required(instance: CutInstance, selected_ids: set[str], problems: list[str]) -> None:
+    for control in instance.required:
+        if control.id not in selected_ids:
+            problems.append(f"required control {control.id!r} is not selected")
+
+
+def _check_dependencies(instance: CutInstance, selected_ids: set[str], problems: list[str]) -> None:
+    by_id = {control.id: control for control in instance.catalog}
+    for control_id in selected_ids:
+        control = by_id.get(control_id)
+        if control is None:
+            continue
+        for dependency in control.requires:
+            if dependency not in selected_ids:
+                problems.append(
+                    f"selected control {control.id!r} requires {dependency!r}, "
+                    "which is not selected"
+                )
+
+
+def _parse_accepted(plan: dict, instance: CutInstance, problems: list[str]) -> dict[int, Fraction]:
+    raw = plan.get("accepted", [])
+    if not isinstance(raw, list):
+        problems.append("plan.accepted must be a list")
+        return {}
+    if instance.metric != "risk" and raw:
+        problems.append("plan accepts path risk but its metric is not 'risk'")
+        return {}
+    index = {path.edges: pos for pos, path in enumerate(instance.solver_paths)}
+    accepted: dict[int, Fraction] = {}
+    for entry in raw:
+        if not isinstance(entry, dict):
+            problems.append(f"plan.accepted entry is not an object: {entry!r}")
+            continue
+        edges = entry.get("edges")
+        if not isinstance(edges, list) or not all(isinstance(edge, str) for edge in edges):
+            problems.append("plan.accepted entry needs an edges list")
+            continue
+        path_index = index.get(tuple(edges))
+        if path_index is None:
+            problems.append(f"accepted path is not in the enumerated set: {edges!r}")
+            continue
+        if path_index in accepted:
+            problems.append(f"accepted path is listed twice: {edges!r}")
+            continue
+        claimed_risk = _fraction_value(entry.get("risk"), "accepted.risk", problems)
+        actual_risk = instance.path_risk.get(path_index)
+        if actual_risk is None:
+            problems.append(f"accepted path has no risk value: {edges!r}")
+            continue
+        if claimed_risk is not None and claimed_risk != actual_risk:
+            problems.append(f"accepted risk {claimed_risk} does not match feed risk {actual_risk}")
+            continue
+        accepted[path_index] = actual_risk
+    return accepted
+
+
+def _confirm_optimality(
+    plan: dict,
+    instance: CutInstance,
+    accepted: dict[int, Fraction],
+    recomputed: Fraction,
+    selected: Sequence[Control],
+    report: VerifyReport,
+    problems: list[str],
+    warnings: list[str],
+    *,
+    budget_nodes: int,
+    time_limit: float,
+    allow_unconfirmed: bool,
+) -> None:
+    certificate = plan.get("certificate")
+    if isinstance(certificate, dict) and _check_dual(certificate, instance, problems):
+        lower = _fraction_value(certificate.get("lower_bound"), "lower_bound", problems)
+        if lower is not None and lower == recomputed:
+            report.optimal_confirmed = True
+            report.optimality_method = "dual bound"
+            report.recomputed_optimum = lower
+            return
+
+    optimum = _independent_minimum(
+        instance,
+        budget_nodes=budget_nodes,
+        time_limit=time_limit,
+    )
+    if optimum is None:
+        message = "optimality could not be independently confirmed within the budget"
+        if allow_unconfirmed:
+            warnings.append(message)
+        else:
+            problems.append(message)
+        return
+    report.recomputed_optimum = Fraction(instance.required_cost) + Fraction(optimum, instance.scale)
+    if optimum < recomputed * instance.scale:
+        problems.append(
+            f"plan is not optimal: an independent search found a cheaper cut at "
+            f"{report.recomputed_optimum}"
+        )
+    elif optimum > recomputed * instance.scale:
+        problems.append(
+            "plan cost is below the independently verified optimum; the cut or "
+            "accepted-risk set is inconsistent"
+        )
+    else:
+        report.optimal_confirmed = True
+        report.optimality_method = "independent search"
+
+
+def _check_dual(certificate: dict, instance: CutInstance, problems: list[str]) -> bool:
+    raw_paths = certificate.get("dual_paths")
+    if not isinstance(raw_paths, list):
+        problems.append("certificate.dual_paths must be a list")
+        return False
+    index = {path.edges: pos for pos, path in enumerate(instance.solver_paths)}
+    y: dict[int, Fraction] = {}
+    for entry in raw_paths:
+        if not isinstance(entry, dict) or not isinstance(entry.get("edges"), list):
+            problems.append("certificate.dual_paths entry is malformed")
+            return False
+        path_index = index.get(tuple(entry["edges"]))
+        if path_index is None:
+            problems.append("certificate.dual_paths references an unknown path")
+            return False
+        value = _fraction_value(entry.get("y"), "dual.y", problems)
+        if value is None or value < 0:
+            problems.append("certificate.dual_paths has a negative or invalid y")
+            return False
+        y[path_index] = y.get(path_index, Fraction(0)) + value
+
+    loads = [Fraction(0)] * len(instance.solver_ids)
+    for path_index, value in y.items():
+        bit = 1 << path_index
+        for control_index, mask in enumerate(instance.solver_masks):
+            if mask & bit:
+                loads[control_index] += value
+    for control_index, load in enumerate(loads):
+        if load > Fraction(instance.solver_costs[control_index], instance.scale):
+            problems.append(
+                f"dual load {load} exceeds cost for {instance.solver_ids[control_index]!r}"
+            )
+            return False
+
+    total = sum(y.values(), Fraction(0))
+    required = _fraction_value(
+        certificate.get("required_cost"), "certificate.required_cost", problems
+    )
+    forced = _fraction_value(certificate.get("forced_cost", 0), "certificate.forced_cost", problems)
+    solver_lower = _fraction_value(
+        certificate.get("solver_lower_bound"), "certificate.solver_lower_bound", problems
+    )
+    lower = _fraction_value(certificate.get("lower_bound"), "certificate.lower_bound", problems)
+    if required is None or forced is None or solver_lower is None or lower is None:
+        return False
+    if required != instance.required_cost:
+        problems.append("certificate.required_cost does not match the feed")
+        return False
+    if solver_lower != forced + total:
+        problems.append("certificate.solver_lower_bound does not match forced cost + sum(y)")
+        return False
+    if lower != required + solver_lower:
+        problems.append("certificate.lower_bound is not required_cost + forced cost + sum(y)")
+        return False
+    return True
+
+
+def _independent_minimum(
+    instance: CutInstance, *, budget_nodes: int, time_limit: float
+) -> int | None:
+    """Exact search with no solver import. Returns scaled cost or None."""
+    started = time.monotonic()
+    ids = instance.solver_ids
+    costs = instance.solver_costs
+    masks = instance.solver_masks
+    requirements = instance.requirements
+    n = len(ids)
+    universe = (1 << len(instance.solver_paths)) - 1
+    closures: list[int] = []
+    for control in range(n):
+        seen = 0
+        stack = [control]
+        while stack:
+            item = stack.pop()
+            if seen >> item & 1:
+                continue
+            seen |= 1 << item
+            stack.extend(requirements[item])
+        closures.append(seen)
+
+    selected0 = 0
+    for control in instance.pre_selected:
+        selected0 |= 1 << control
+    remaining = universe
+    for control in instance.pre_selected:
+        remaining &= ~masks[control]
+
+    def add(control: int, selected: int) -> tuple[int, int, int]:
+        bits = closures[control] & ~selected
+        cost = 0
+        covered = 0
+        while bits:
+            bit = bits & -bits
+            item = bit.bit_length() - 1
+            bits ^= bit
+            cost += costs[item]
+            covered |= masks[item]
+        return selected | (closures[control] & ~selected), cost, covered
+
+    def greedy(rem: int) -> int:
+        selected = selected0
+        total = 0
+        while rem:
+            best: int | None = None
+            best_key: tuple[Fraction, int, str] | None = None
+            for control in range(n):
+                if selected >> control & 1:
+                    continue
+                _, added, covered = add(control, selected)
+                newly = _popcount(covered & rem)
+                if not newly:
+                    continue
+                key = (Fraction(added, newly), added, ids[control])
+                if best_key is None or key < best_key:
+                    best_key = key
+                    best = control
+            if best is None:
+                return 0
+            selected, added, covered = add(best, selected)
+            total += added
+            rem &= ~covered
+        return total
+
+    best = greedy(remaining)
+    if remaining == 0:
+        return 0
+    if best == 0:
+        return None
+    nodes = 0
+    memo: dict[tuple[int, int], int] = {}
+
+    def lower_bound(rem: int) -> int:
+        bound = 0
+        bits = rem
+        while bits:
+            bit = bits & -bits
+            path = bit.bit_length() - 1
+            bits ^= bit
+            cheapest: int | None = None
+            for control in range(n):
+                if selected0 >> control & 1:
+                    continue
+                if masks[control] >> path & 1 and (cheapest is None or costs[control] < cheapest):
+                    cheapest = costs[control]
+            if cheapest is None:
+                return 1 << 60
+            bound = max(bound, cheapest)
+        return bound
+
+    def search(rem: int, selected: int, cost: int) -> None:
+        nonlocal best, nodes
+        nodes += 1
+        if nodes > budget_nodes or time.monotonic() - started > time_limit:
+            raise TimeoutError
+        if rem == 0:
+            best = min(best, cost)
+            return
+        if cost >= best or cost + lower_bound(rem) >= best:
+            return
+        key = (rem, selected)
+        previous = memo.get(key)
+        if previous is not None and previous <= cost:
+            return
+        memo[key] = cost
+        pivot = -1
+        count = 1 << 60
+        bits = rem
+        while bits:
+            bit = bits & -bits
+            path = bit.bit_length() - 1
+            bits ^= bit
+            candidates = [
+                control
+                for control in range(n)
+                if masks[control] >> path & 1 and not (selected0 >> control & 1)
+            ]
+            if len(candidates) < count:
+                count = len(candidates)
+                pivot = path
+        candidates = sorted(
+            (
+                control
+                for control in range(n)
+                if masks[control] >> pivot & 1 and not (selected0 >> control & 1)
+            ),
+            key=lambda control: (-_popcount(masks[control] & rem), costs[control], ids[control]),
+        )
+        for control in candidates:
+            new_selected, added, covered = add(control, selected)
+            if new_selected == selected:
+                continue
+            search(rem & ~covered, new_selected, cost + added)
+
+    try:
+        search(remaining, selected0, 0)
+    except TimeoutError:
+        return None
+    return best
 
 
 def _positive_int(value: Any, default: int, name: str, problems: list[str]) -> int:
@@ -283,3 +634,18 @@ def _id_list(value: Any, name: str, problems: list[str]) -> list[str]:
         problems.append(f"settings.{name} must be a list of control ids")
         return []
     return list(dict.fromkeys(value))
+
+
+def _fraction_value(value: Any, where: str, problems: list[str]) -> Fraction | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        problems.append(f"{where} must be an exact integer or rational string")
+        return None
+    try:
+        return Fraction(str(value))
+    except (ValueError, ZeroDivisionError):
+        problems.append(f"{where} is not a rational number")
+        return None
+
+
+def _path_text(path: Path) -> str:
+    return " -> ".join(path.nodes)

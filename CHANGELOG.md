@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes are documented here. The format follows Keep a Changelog.
+
+## 0.2.0
+
+### Added
+
+- `--require` and `--exclude` constraints, including optimality under them.
+- Control dependencies through `requires`; selections are dependency-closed and
+  each control is paid once.
+- `--metric cost|risk`: expected path loss (`start probability × edge
+  probabilities × target impact`) can be accepted as an alternative to buying a
+  control. Rational risk values are scaled exactly for the integer solver.
+- `analyze --json`, `solve --witness`, and a machine-readable plan with
+  witnesses and a dual certificate.
+- `scope_incomplete`, `truncated`, `depth_limited` and `timed_out` are explicit.
+  A capped or timed-out enumeration is reported as a best cut, never as a
+  minimum over the full graph.
+- Enumeration timeout and hard path/depth limits.
+- SHA-256 feed hash, canonical instance fingerprint and tamper-evident plan
+  hash. Plans carry `schema_version: 2`.
+- Independent verifier: `certify.py` rebuilds the instance and checks
+  feasibility, dependencies, accepted risk, exact cost and the dual bound
+  without importing the solver. If the bound is not tight, its own branch and
+  bound confirms optimality.
+- Hypothesis property tests (300 small random instances with brute-force
+  comparison), an optional slow PuLP/ILP comparison, hostile-feed tests and a
+  greedy-gap regression test.
+- CI runs ruff check, ruff format check, mypy, and pytest with an 85% coverage
+  floor on Python 3.9, 3.11 and 3.13.
+- `AGENTS.md`, `SECURITY.md`, Dependabot, and a TestPyPI trusted-publishing
+  workflow.
+- `examples/risk.json` and a greedy comparison in the README.
+
+### Changed
+
+- The verifier no longer re-solves by calling the planner. It uses a shared
+  instance builder and an independent search.
+- Plan JSON is schema 2; dual path evidence is complete.
+- Output on blind spots, incomplete scope and timeouts is explicit.
+- Package version remains 0.2.0; the release tag is `v0.2.0`.
+
+## 0.1.0
+
+### Added
+
+- Initial release: posture feed, graph construction, bounded simple-path
+  enumeration, control catalog, exact minimum-cost hitting-set solver with
+  branch and bound, dual lower bound, text/JSON reports, and plan verification.
+- Example posture feed with one deliberate blind spot.
+- Pytest suite and GitHub Actions CI for ruff and tests.

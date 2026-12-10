@@ -124,17 +124,13 @@ def test_every_witness_control_is_selected_and_covers(example_feed):
         assert control_id in run.selected_hits
         assert run.index.by_control[control_id]
         assert not run.index.by_edge.get("does-not-exist")
-        assert any(
-            control_id in run.index.by_edge.get(edge_id, ()) for edge_id in path.edges
-        )
+        assert any(control_id in run.index.by_edge.get(edge_id, ()) for edge_id in path.edges)
 
 
 def test_solver_is_deterministic(example_feed):
     first = _example_run(example_feed)
     second = _example_run(example_feed)
-    assert [control.id for control in first.selected] == [
-        control.id for control in second.selected
-    ]
+    assert [control.id for control in first.selected] == [control.id for control in second.selected]
     assert first.result.total_cost == second.result.total_cost
 
 
@@ -167,9 +163,7 @@ def test_infeasible_instance():
 def test_budget_exhaustion_reports_a_feasible_cut(example_feed):
     # Three paths, three pairs: greedy needs two controls, the dual bound is 2.
     coverage = [0b011, 0b110, 0b101]
-    result = solve_instance(
-        ["a", "b", "c"], [2, 2, 2], coverage, 3, budget_nodes=1
-    )
+    result = solve_instance(["a", "b", "c"], [2, 2, 2], coverage, 3, budget_nodes=1)
     assert result.status == "budget_exhausted"
     assert result.optimal is False
     assert result.total_cost == 4
@@ -206,8 +200,9 @@ def test_random_instances_match_brute_force():
         assert result.total_cost == sum(costs[control] for control in result.chosen)
         for control, load in result.dual_load.items():
             assert load <= costs[control]
-        assert sum(result.dual_y.values()) + sum(
-            costs[control] for control in result.forced
-        ) == result.lower_bound
+        assert (
+            sum(result.dual_y.values()) + sum(costs[control] for control in result.forced)
+            == result.lower_bound
+        )
         checked += 1
     assert checked >= 20

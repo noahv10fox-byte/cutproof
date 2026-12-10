@@ -36,7 +36,11 @@ class Path:
 
 @dataclass
 class Control:
-    """A remediation unit. Selecting it removes the edges it expands to."""
+    """A remediation unit. Selecting it removes the edges it expands to.
+
+    ``requires`` names controls that must be deployed with this one. The
+    solver treats the dependency as a closure and pays every control once.
+    """
 
     id: str
     type: str
@@ -44,3 +48,4 @@ class Control:
     params: dict[str, str]
     note: str = ""
     enabled: bool = True
+    requires: tuple[str, ...] = ()

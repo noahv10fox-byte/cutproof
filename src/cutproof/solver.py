@@ -5,18 +5,22 @@ The instance is a weighted set-cover / minimum hitting-set problem:
     min   sum(cost[c] * x[c])
     s.t.  for every path p: sum(x[c] for c hitting p) >= 1
 
-We solve it with reduction rules and branch and bound. Every node gets a
-lower bound from a feasible dual solution:
+Controls may require other controls. In that case selecting ``c`` also selects
+its whole dependency closure, and every control is paid once. With
+``metric="risk"``, each path gets a synthetic "accept the risk" option with
+cost ``probability(path) * impact(target)``. The objective then minimises
+control cost plus accepted expected loss. Risk values are rational; they are
+scaled by a common denominator so the solver keeps exact integer arithmetic.
+
+The solver uses reduction rules and branch and bound. Every node gets a lower
+bound from a feasible dual solution of the set-cover relaxation:
 
     max   sum(y[p])
     s.t.  for every control c: sum(y[p] for p hit by c) <= cost[c]
 
-Any feasible dual is a valid lower bound; if it equals the incumbent cost,
-the incumbent is proven optimal. Costs and dual values use exact rationals.
-
-Controls can be excluded from the catalog or required in every solution. A
-required control is paid up front and the paths it cuts are removed before
-the solver runs.
+Any feasible dual is a valid lower bound (also with dependencies, because the
+dependency problem is a subset of the relaxation). If it equals the incumbent
+cost, the incumbent is proven optimal.
 """
 
 from __future__ import annotations
@@ -26,12 +30,12 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Sequence
 
-from .controls import ControlIndex, build_control_index
-from .feed import Feed, default_starts, default_targets
-from .fingerprint import instance_fingerprint
-from .graph import Graph, build_graph
+from .controls import ControlIndex
+from .feed import Feed
+from .graph import Graph
+from .instance import build_instance
 from .models import Control, Path
-from .paths import PathSet, enumerate_paths
+from .paths import PathSet
 
 
 def _popcount(value: int) -> int:
@@ -41,17 +45,26 @@ def _popcount(value: int) -> int:
         return bin(value).count("1")
 
 
+def _bits(mask: int) -> list[int]:
+    found: list[int] = []
+    while mask:
+        bit = mask & -mask
+        found.append(bit.bit_length() - 1)
+        mask ^= bit
+    return found
+
+
 @dataclass(frozen=True)
 class InstanceResult:
-    status: str  # optimal | budget_exhausted | infeasible
+    status: str  # optimal | budget_exhausted | infeasible | timeout
     optimal: bool
     proof: str  # bound | search | none
     chosen: tuple[int, ...]
     forced: tuple[int, ...]
     dominated: tuple[int, ...]
     irrelevant: tuple[int, ...]
-    total_cost: int
-    lower_bound: Fraction
+    total_cost: int  # scaled integer; divide by Run.scale
+    lower_bound: Fraction  # scaled
     nodes: int
     elapsed: float
     dual_y: dict[int, Fraction] = field(default_factory=dict)
@@ -63,6 +76,21 @@ class _BudgetExceeded(Exception):
     pass
 
 
+def _dependency_closures(requirements: Sequence[Sequence[int]], n: int) -> list[int]:
+    closures: list[int] = []
+    for control in range(n):
+        seen = 0
+        stack = [control]
+        while stack:
+            item = stack.pop()
+            if seen >> item & 1:
+                continue
+            seen |= 1 << item
+            stack.extend(requirements[item])
+        closures.append(seen)
+    return closures
+
+
 def solve_instance(
     control_ids: Sequence[str],
     costs: Sequence[int],
@@ -71,6 +99,9 @@ def solve_instance(
     *,
     budget_nodes: int = 200_000,
     time_limit: float = 10.0,
+    requirements: Sequence[Sequence[int]] | None = None,
+    pre_selected: Sequence[int] = (),
+    force_dependency_mode: bool = False,
 ) -> InstanceResult:
     """Solve an abstract instance where bit p of coverage[c] means "c hits p"."""
     if not (len(control_ids) == len(costs) == len(coverage)):
@@ -79,20 +110,49 @@ def solve_instance(
         raise ValueError("control ids must be unique")
     if path_count < 0:
         raise ValueError("path_count must be >= 0")
-    if any(
-        isinstance(cost, bool) or not isinstance(cost, int) or cost < 0
-        for cost in costs
-    ):
+    if any(isinstance(cost, bool) or not isinstance(cost, int) or cost < 0 for cost in costs):
         raise ValueError("costs must be non-negative integers")
     if budget_nodes < 1:
         raise ValueError("budget_nodes must be >= 1")
     if time_limit <= 0:
         raise ValueError("time_limit must be > 0")
 
-    started = time.monotonic()
     n = len(control_ids)
+    req: tuple[tuple[int, ...], ...]
+    if requirements is None:
+        req = tuple(() for _ in range(n))
+    else:
+        if len(requirements) != n:
+            raise ValueError("requirements must have one entry per control")
+        req = tuple(tuple(dict.fromkeys(item)) for item in requirements)
+    for control, dependencies in enumerate(req):
+        for dependency in dependencies:
+            if dependency < 0 or dependency >= n:
+                raise ValueError("requirements contain an out-of-range control index")
+            if dependency == control:
+                raise ValueError("a control cannot require itself")
+    preselected = tuple(dict.fromkeys(pre_selected))
+    if any(index < 0 or index >= n for index in preselected):
+        raise ValueError("pre_selected contains an out-of-range control index")
+
+    started = time.monotonic()
     universe = (1 << path_count) - 1
     cov = [mask & universe for mask in coverage]
+    dependency_mode = force_dependency_mode or bool(preselected) or any(req)
+    if dependency_mode:
+        return _solve_dependencies(
+            control_ids,
+            costs,
+            cov,
+            path_count,
+            universe,
+            req,
+            preselected,
+            budget_nodes=budget_nodes,
+            time_limit=time_limit,
+            started=started,
+        )
+
     active = {control for control in range(n) if cov[control]}
     path_controls = tuple(
         tuple(control for control in range(n) if cov[control] >> path & 1)
@@ -293,9 +353,7 @@ def solve_instance(
                 y[path] = rhs
                 for control in candidates:
                     loads[control] += rhs
-        loads_out = {
-            control: loads[control] for control in sorted(active) if loads[control] > 0
-        }
+        loads_out = {control: loads[control] for control in sorted(active) if loads[control] > 0}
         return total, y, loads_out
 
     orders = build_orders(remaining)
@@ -337,9 +395,7 @@ def solve_instance(
         changed = True
         while changed:
             changed = False
-            for control in sorted(
-                selection, key=lambda c: (-costs[c], control_ids[c])
-            ):
+            for control in sorted(selection, key=lambda c: (-costs[c], control_ids[c])):
                 others = 0
                 for other in selection:
                     if other != control:
@@ -453,6 +509,300 @@ def solve_instance(
     )
 
 
+def _solve_dependencies(
+    control_ids: Sequence[str],
+    costs: Sequence[int],
+    cov: list[int],
+    path_count: int,
+    universe: int,
+    requirements: tuple[tuple[int, ...], ...],
+    pre_selected: tuple[int, ...],
+    *,
+    budget_nodes: int,
+    time_limit: float,
+    started: float,
+) -> InstanceResult:
+    """Branch and bound over dependency-closed selections."""
+    n = len(control_ids)
+    closures = _dependency_closures(requirements, n)
+
+    selected0 = 0
+    for control in pre_selected:
+        selected0 |= 1 << control
+    pre_covered = 0
+    for control in pre_selected:
+        pre_covered |= cov[control]
+    remaining = universe & ~pre_covered
+
+    path_controls = tuple(
+        tuple(
+            control
+            for control in range(n)
+            if cov[control] >> path & 1 and not (selected0 >> control & 1)
+        )
+        for path in range(path_count)
+    )
+    missing = tuple(
+        path for path in range(path_count) if remaining >> path & 1 and not path_controls[path]
+    )
+    if missing:
+        return InstanceResult(
+            status="infeasible",
+            optimal=False,
+            proof="none",
+            chosen=(),
+            forced=(),
+            dominated=(),
+            irrelevant=(),
+            total_cost=0,
+            lower_bound=Fraction(0),
+            nodes=0,
+            elapsed=time.monotonic() - started,
+            missing=missing,
+        )
+
+    def active_candidates_for(rem: int) -> tuple[tuple[int, ...], ...]:
+        return tuple(
+            tuple(control for control in path_controls[path] if cov[control] & rem)
+            if (rem >> path & 1)
+            else ()
+            for path in range(path_count)
+        )
+
+    active_candidates = active_candidates_for(remaining)
+
+    def dual_total(rem: int) -> Fraction:
+        loads = [Fraction(0)] * n
+        total = Fraction(0)
+        paths = [path for path in range(path_count) if rem >> path & 1]
+        paths.sort(key=lambda p: (len(active_candidates[p]), p))
+        for path in paths:
+            candidates = active_candidates[path]
+            if not candidates:
+                continue
+            rhs: Fraction | None = None
+            for control in candidates:
+                value = costs[control] - loads[control]
+                if rhs is None or value < rhs:
+                    rhs = value
+            if rhs is not None and rhs > 0:
+                total += rhs
+                for control in candidates:
+                    loads[control] += rhs
+        return total
+
+    def dual_details(rem: int) -> tuple[Fraction, dict[int, Fraction], dict[int, Fraction]]:
+        loads = [Fraction(0)] * n
+        total = Fraction(0)
+        y: dict[int, Fraction] = {}
+        paths = [path for path in range(path_count) if rem >> path & 1]
+        paths.sort(key=lambda p: (len(active_candidates[p]), p))
+        for path in paths:
+            candidates = active_candidates[path]
+            if not candidates:
+                continue
+            rhs: Fraction | None = None
+            for control in candidates:
+                value = costs[control] - loads[control]
+                if rhs is None or value < rhs:
+                    rhs = value
+            if rhs is not None and rhs > 0:
+                total += rhs
+                y[path] = rhs
+                for control in candidates:
+                    loads[control] += rhs
+        return total, y, {control: loads[control] for control in range(n) if loads[control] > 0}
+
+    root_lb, root_y, root_load = dual_details(remaining)
+
+    def add_closure(control: int, selected: int) -> tuple[int, int, int]:
+        add = closures[control] & ~selected
+        added_cost = 0
+        covered = 0
+        bits = add
+        while bits:
+            bit = bits & -bits
+            item = bit.bit_length() - 1
+            bits ^= bit
+            added_cost += costs[item]
+            covered |= cov[item]
+        return selected | add, added_cost, covered
+
+    def greedy(rem: int) -> tuple[list[int], int]:
+        selected = selected0
+        picked: list[int] = []
+        total = 0
+        while rem:
+            best: int | None = None
+            best_key: tuple[Fraction, int, str] | None = None
+            for control in range(n):
+                if selected >> control & 1:
+                    continue
+                if not (cov[control] & rem):
+                    continue
+                _, added_cost, covered = add_closure(control, selected)
+                newly = _popcount(covered & rem)
+                if not newly:
+                    continue
+                key = (
+                    Fraction(added_cost, newly),
+                    added_cost,
+                    control_ids[control],
+                )
+                if best_key is None or key < best_key:
+                    best_key = key
+                    best = control
+            if best is None:
+                return [], 0
+            new_selected, added_cost, covered = add_closure(best, selected)
+            if new_selected == selected:
+                return [], 0
+            added = _bits(new_selected & ~selected)
+            selected = new_selected
+            total += added_cost
+            picked.extend(added)
+            rem &= ~covered
+        return picked, total
+
+    def clean(selection: list[int]) -> list[int]:
+        selected = selected0
+        for control in selection:
+            selected |= 1 << control
+        changed = True
+        while changed:
+            changed = False
+            for control in sorted(selection, key=lambda c: (-costs[c], control_ids[c])):
+                if selected0 >> control & 1:
+                    continue
+                others = selected & ~(1 << control)
+                covered = 0
+                bits = others
+                while bits:
+                    bit = bits & -bits
+                    covered |= cov[bit.bit_length() - 1]
+                    bits ^= bit
+                if covered == universe:
+                    # Do not remove a control that a remaining control requires.
+                    if any(
+                        control in requirements[other]
+                        for other in _bits(selected & ~(1 << control))
+                    ):
+                        continue
+                    selected = others
+                    selection.remove(control)
+                    changed = True
+                    break
+        return selection
+
+    greedy_choice, greedy_cost = greedy(remaining)
+    if not greedy_choice and remaining:
+        return InstanceResult(
+            status="infeasible",
+            optimal=False,
+            proof="none",
+            chosen=(),
+            forced=(),
+            dominated=(),
+            irrelevant=(),
+            total_cost=0,
+            lower_bound=root_lb,
+            nodes=0,
+            elapsed=time.monotonic() - started,
+            dual_y=root_y,
+            dual_load=root_load,
+        )
+
+    # With dependencies, removing a redundant control can break the closure
+    # required by another selected control. Keep the greedy incumbent intact;
+    # the exact search below still finds a cheaper closed selection.
+    incumbent = list(greedy_choice)
+    best_cost = greedy_cost
+    best_choice: tuple[int, ...] = tuple(incumbent)
+    nodes = 0
+    budget_hit = False
+    memo: dict[tuple[int, int], int] = {}
+
+    def search(rem: int, selected: int, cost: int, picked: tuple[int, ...]) -> None:
+        nonlocal best_cost, best_choice, nodes, budget_hit
+        nodes += 1
+        if nodes > budget_nodes or time.monotonic() - started > time_limit:
+            budget_hit = True
+            raise _BudgetExceeded
+        if rem == 0:
+            if cost < best_cost:
+                best_cost = cost
+                best_choice = picked
+            return
+        key = (rem, selected)
+        previous = memo.get(key)
+        if previous is not None and previous <= cost:
+            return
+        memo[key] = cost
+        if cost + dual_total(rem) >= best_cost:
+            return
+
+        pivot = -1
+        pivot_count: int | None = None
+        bits = rem
+        while bits:
+            bit = bits & -bits
+            path = bit.bit_length() - 1
+            bits ^= bit
+            count = len(path_controls[path])
+            if pivot_count is None or count < pivot_count:
+                pivot = path
+                pivot_count = count
+                if count == 1:
+                    break
+        candidates = sorted(
+            path_controls[pivot],
+            key=lambda control: (
+                -_popcount(cov[control] & rem),
+                costs[control],
+                control_ids[control],
+            ),
+        )
+        for control in candidates:
+            new_selected, added_cost, covered = add_closure(control, selected)
+            if new_selected == selected:
+                continue
+            added = _bits(new_selected & ~selected)
+            search(
+                rem & ~covered,
+                new_selected,
+                cost + added_cost,
+                picked + tuple(added),
+            )
+
+    try:
+        search(remaining, selected0, 0, ())
+    except _BudgetExceeded:
+        pass
+
+    if best_cost == root_lb:
+        optimal, proof = True, "bound"
+    elif not budget_hit:
+        optimal, proof = True, "search"
+    else:
+        optimal, proof = False, "none"
+
+    return InstanceResult(
+        status="optimal" if optimal else "budget_exhausted",
+        optimal=optimal,
+        proof=proof,
+        chosen=tuple(best_choice),
+        forced=(),
+        dominated=(),
+        irrelevant=(),
+        total_cost=sum(costs[control] for control in best_choice),
+        lower_bound=root_lb,
+        nodes=nodes,
+        elapsed=time.monotonic() - started,
+        dual_y=root_y,
+        dual_load=root_load,
+    )
+
+
 @dataclass
 class Run:
     feed: Feed
@@ -472,18 +822,32 @@ class Run:
     solver_paths: tuple[Path, ...]
     fingerprint: str
     settings: dict
+    accepted: tuple[tuple[Path, Fraction], ...] = ()
+    scale: int = 1
+    metric: str = "cost"
+    solver_ids: tuple[str, ...] = ()
+    solver_costs: tuple[int, ...] = ()
+    real_count: int = 0
 
     @property
     def required_cost(self) -> int:
         return sum(control.cost for control in self.required)
 
     @property
-    def total_cost(self) -> int:
-        return self.required_cost + self.result.total_cost
+    def total_cost(self) -> Fraction:
+        return Fraction(self.required_cost) + Fraction(self.result.total_cost, self.scale)
+
+    @property
+    def accepted_cost(self) -> Fraction:
+        return sum((risk for _, risk in self.accepted), Fraction(0))
 
     @property
     def lower_bound(self) -> Fraction:
-        return Fraction(self.required_cost) + self.result.lower_bound
+        return Fraction(self.required_cost) + Fraction(self.result.lower_bound, self.scale)
+
+    @property
+    def scope_incomplete(self) -> bool:
+        return not self.paths.enumeration_complete
 
     @property
     def scope_complete(self) -> bool:
@@ -491,8 +855,7 @@ class Run:
             self.result.status == "optimal"
             and self.result.optimal
             and not self.blind
-            and not self.paths.truncated
-            and not self.paths.depth_limited
+            and not self.scope_incomplete
         )
 
 
@@ -507,167 +870,146 @@ def solve_feed(
     time_limit: float = 10.0,
     exclude: Sequence[str] = (),
     require: Sequence[str] = (),
+    metric: str = "cost",
 ) -> Run:
-    start_list = list(dict.fromkeys(starts if starts is not None else default_starts(feed)))
-    target_list = list(dict.fromkeys(targets if targets is not None else default_targets(feed)))
-    if not start_list:
-        raise ValueError("no start identities")
-    if not target_list:
-        raise ValueError(
-            "no targets: pass --targets or mark high-privilege groups or sensitive shares"
-        )
-
-    excluded = tuple(dict.fromkeys(exclude))
-    required_ids = tuple(dict.fromkeys(require))
-    conflict = set(excluded) & set(required_ids)
-    if conflict:
-        raise ValueError(
-            "controls cannot be both required and excluded: "
-            + ", ".join(sorted(conflict))
-        )
-    known = {control.id: control for control in feed.controls}
-    for control_id in [*excluded, *required_ids]:
-        control = known.get(control_id)
-        if control is None:
-            raise ValueError(f"unknown control: {control_id!r}")
-        if not control.enabled:
-            raise ValueError(f"control is disabled: {control_id!r}")
-
-    graph = build_graph(feed)
-    pathset = enumerate_paths(
-        graph,
-        start_list,
-        target_list,
+    started = time.monotonic()
+    deadline = started + time_limit
+    instance = build_instance(
+        feed,
+        starts,
+        targets,
         max_paths=max_paths,
         max_depth=max_depth,
-    )
-    catalog = tuple(
-        control
-        for control in feed.controls
-        if control.enabled and control.id not in set(excluded)
-    )
-    required_controls = tuple(
-        control for control in catalog if control.id in set(required_ids)
-    )
-    index = build_control_index(graph, catalog)
-
-    closable: list[Path] = []
-    blind: list[tuple[Path, tuple[str, ...]]] = []
-    for path in pathset.paths:
-        uncuttable = tuple(
-            edge_id for edge_id in path.edges if not index.by_edge.get(edge_id)
-        )
-        if uncuttable:
-            blind.append((path, uncuttable))
-        else:
-            closable.append(path)
-
-    required_sorted = sorted(required_controls, key=lambda control: control.id)
-
-    covered_by_required: dict[Path, str] = {}
-    solver_paths: list[Path] = []
-    for path in closable:
-        match = next(
-            (
-                control.id
-                for control in required_sorted
-                if any(
-                    edge_id in index.by_control.get(control.id, ())
-                    for edge_id in path.edges
-                )
-            ),
-            None,
-        )
-        if match is not None:
-            covered_by_required[path] = match
-        else:
-            solver_paths.append(path)
-
-    position = {control.id: pos for pos, control in enumerate(catalog)}
-    masks = [0] * len(catalog)
-    for path_index, path in enumerate(solver_paths):
-        bit = 1 << path_index
-        for edge_id in path.edges:
-            for control_id in index.by_edge.get(edge_id, ()):
-                masks[position[control_id]] |= bit
-
-    result = solve_instance(
-        [control.id for control in catalog],
-        [control.cost for control in catalog],
-        masks,
-        len(solver_paths),
         budget_nodes=budget_nodes,
         time_limit=time_limit,
+        deadline=deadline,
+        exclude=exclude,
+        require=require,
+        metric=metric,
+    )
+    if instance.paths.timed_out:
+        result = InstanceResult(
+            status="timeout",
+            optimal=False,
+            proof="none",
+            chosen=(),
+            forced=(),
+            dominated=(),
+            irrelevant=(),
+            total_cost=0,
+            lower_bound=Fraction(0),
+            nodes=0,
+            elapsed=time.monotonic() - started,
+        )
+        selected = instance.required
+        return Run(
+            feed=feed,
+            graph=instance.graph,
+            paths=instance.paths,
+            controls=instance.catalog,
+            index=instance.index,
+            result=result,
+            selected=selected,
+            forced=(),
+            required=instance.required,
+            dominated=(),
+            irrelevant=(),
+            witness=(),
+            blind=instance.blind,
+            selected_hits={control.id: 0 for control in selected},
+            solver_paths=instance.solver_paths,
+            fingerprint=instance.fingerprint,
+            settings=instance.settings,
+            scale=instance.scale,
+            metric=instance.metric,
+            solver_ids=instance.solver_ids,
+            solver_costs=instance.solver_costs,
+            real_count=instance.real_count,
+        )
+
+    remaining = max(0.001, deadline - time.monotonic())
+    result = solve_instance(
+        instance.solver_ids,
+        instance.solver_costs,
+        instance.solver_masks,
+        len(instance.solver_paths),
+        budget_nodes=budget_nodes,
+        time_limit=remaining,
+        requirements=instance.requirements,
+        pre_selected=instance.pre_selected,
+        force_dependency_mode=instance.metric == "risk",
     )
 
-    solver_selected = tuple(catalog[index_] for index_ in result.chosen)
-    forced = tuple(catalog[index_] for index_ in result.forced)
-    dominated = tuple(catalog[index_] for index_ in result.dominated)
-    irrelevant = tuple(catalog[index_] for index_ in result.irrelevant)
+    real_chosen = tuple(index for index in result.chosen if index < instance.real_count)
+    dummy_chosen = tuple(index for index in result.chosen if index >= instance.real_count)
+    solver_selected = tuple(instance.catalog[index] for index in real_chosen)
+    forced = tuple(
+        instance.catalog[index] for index in result.forced if index < instance.real_count
+    )
+    dominated = tuple(
+        instance.catalog[index] for index in result.dominated if index < instance.real_count
+    )
+    irrelevant = tuple(
+        instance.catalog[index] for index in result.irrelevant if index < instance.real_count
+    )
     selected = tuple(
         sorted(
-            {control.id: control for control in (*required_controls, *solver_selected)}.values(),
+            {control.id: control for control in (*instance.required, *solver_selected)}.values(),
             key=lambda control: control.id,
         )
     )
 
-    selected_sorted = sorted(solver_selected, key=lambda control: control.id)
+    def covers(control: Control, path: Path) -> bool:
+        return any(control.id in instance.index.by_edge.get(edge_id, ()) for edge_id in path.edges)
+
+    accepted: list[tuple[Path, Fraction]] = []
+    for dummy_index in dummy_chosen:
+        path_index = dummy_index - instance.real_count
+        path = instance.solver_paths[path_index]
+        risk = instance.accepted_risk[dummy_index]
+        if any(covers(control, path) for control in selected):
+            if risk:
+                raise RuntimeError("internal error: a paid risk acceptance is already covered")
+            continue
+        accepted.append((path, risk))
+
     witness: list[tuple[Path, str]] = []
-    for path in closable:
-        match = covered_by_required.get(path)
-        if match is None:
-            match = next(
-                (
-                    control.id
-                    for control in selected_sorted
-                    if any(
-                        edge_id in index.by_control.get(control.id, ())
-                        for edge_id in path.edges
-                    )
-                ),
-                None,
-            )
-        if match is None:  # pragma: no cover - defensive
-            raise RuntimeError("solution does not cover an enumerated path")
-        witness.append((path, match))
+    for path in instance.closable:
+        match = next(
+            (control.id for control in selected if covers(control, path)),
+            None,
+        )
+        if match is not None:
+            witness.append((path, match))
 
     selected_hits: dict[str, int] = {control.id: 0 for control in selected}
-    for path in closable:
+    for path in instance.closable:
         for control in selected:
-            if any(
-                edge_id in index.by_control.get(control.id, ())
-                for edge_id in path.edges
-            ):
+            if covers(control, path):
                 selected_hits[control.id] += 1
-
-    settings = {
-        "starts": sorted(start_list),
-        "targets": sorted(target_list),
-        "max_paths": max_paths,
-        "max_depth": max_depth,
-        "budget_nodes": budget_nodes,
-        "time_limit": time_limit,
-        "exclude": sorted(excluded),
-        "require": sorted(required_ids),
-    }
-    fingerprint = instance_fingerprint(graph, index, catalog, settings)
 
     return Run(
         feed=feed,
-        graph=graph,
-        paths=pathset,
-        controls=catalog,
-        index=index,
+        graph=instance.graph,
+        paths=instance.paths,
+        controls=instance.catalog,
+        index=instance.index,
         result=result,
         selected=selected,
         forced=forced,
-        required=required_controls,
+        required=instance.required,
         dominated=dominated,
         irrelevant=irrelevant,
         witness=tuple(witness),
-        blind=tuple(blind),
+        blind=instance.blind,
         selected_hits=selected_hits,
-        solver_paths=tuple(solver_paths),
-        fingerprint=fingerprint,
-        settings=settings,
+        solver_paths=instance.solver_paths,
+        fingerprint=instance.fingerprint,
+        settings=instance.settings,
+        accepted=tuple(accepted),
+        scale=instance.scale,
+        metric=instance.metric,
+        solver_ids=instance.solver_ids,
+        solver_costs=instance.solver_costs,
+        real_count=instance.real_count,
     )

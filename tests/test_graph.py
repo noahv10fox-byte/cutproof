@@ -25,8 +25,7 @@ def test_adjacency_is_sorted(example_feed):
     graph = build_graph(example_feed)
     for edge_ids in graph.out_adj.values():
         keys = [
-            (graph.edges[edge_id].type, graph.edges[edge_id].dst, edge_id)
-            for edge_id in edge_ids
+            (graph.edges[edge_id].type, graph.edges[edge_id].dst, edge_id) for edge_id in edge_ids
         ]
         assert keys == sorted(keys)
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from .feed import (
     default_starts,
     default_targets,
     load_feed,
+    loads_feed,
 )
 from .graph import build_graph
 from .paths import enumerate_paths
@@ -28,7 +31,6 @@ from .report import (
     render_verify,
     verify_payload,
 )
-from .solver import solve_feed
 
 MAX_PLAN_BYTES = 8 * 1024 * 1024
 
@@ -41,9 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
             "prove the result."
         ),
     )
-    parser.add_argument(
-        "--version", action="version", version=f"cutproof {__version__}"
-    )
+    parser.add_argument("--version", action="version", version=f"cutproof {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     analyze = sub.add_parser("analyze", help="Path and control inventory")
@@ -65,19 +65,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     solve.add_argument("--budget-nodes", type=int, default=200_000)
     solve.add_argument("--time-limit", type=float, default=10.0)
+    solve.add_argument(
+        "--metric",
+        choices=("cost", "risk"),
+        default="cost",
+        help="Minimise control cost, or control cost plus accepted expected path risk",
+    )
     solve.add_argument("--json", action="store_true", help="Print the plan as JSON")
     solve.add_argument(
         "--witness",
         action="store_true",
         help="Print the control that covers each path",
     )
-    solve.add_argument(
-        "-o", "--output", metavar="FILE", help="Write the plan JSON to FILE"
-    )
+    solve.add_argument("-o", "--output", metavar="FILE", help="Write the plan JSON to FILE")
     solve.add_argument(
         "--allow-residual",
         action="store_true",
-        help="Exit 0 when the cut is optimal but blind paths or a capped scope remain",
+        help="Exit 0 when the cut is optimal but blind paths remain (not a capped scope)",
     )
 
     verify = sub.add_parser("verify", help="Recheck a saved plan from scratch")
@@ -171,9 +175,7 @@ def _catalog(feed: Feed, exclude: list[str]) -> tuple:
         if not control.enabled:
             raise ValueError(f"control is disabled: {control_id!r}")
     return tuple(
-        control
-        for control in feed.controls
-        if control.enabled and control.id not in excluded
+        control for control in feed.controls if control.enabled and control.id not in excluded
     )
 
 
@@ -203,13 +205,13 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         )
         sys.stdout.write("\n")
     else:
-        sys.stdout.write(
-            render_analyze(feed, graph, pathset, controls, index, excluded=excluded)
-        )
+        sys.stdout.write(render_analyze(feed, graph, pathset, controls, index, excluded=excluded))
     return 0
 
 
 def _cmd_solve(args: argparse.Namespace) -> int:
+    from .solver import solve_feed
+
     feed = load_feed(args.feed)
     starts, targets = _resolve_scope(feed, args)
     run = solve_feed(
@@ -222,6 +224,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         time_limit=args.time_limit,
         exclude=args.exclude,
         require=args.require,
+        metric=args.metric,
     )
     payload = plan_payload(run)
 
@@ -236,6 +239,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(render_solve(run, show_witness=args.witness))
 
+    if run.scope_incomplete:
+        return 1
     if args.allow_residual:
         return 0 if run.result.optimal else 1
     return 0 if run.scope_complete else 1
@@ -244,7 +249,15 @@ def _cmd_solve(args: argparse.Namespace) -> int:
 def _cmd_verify(args: argparse.Namespace) -> int:
     feed = load_feed(args.feed)
     plan_file = Path(args.plan)
-    size = plan_file.stat().st_size
+    try:
+        stat_result = os.lstat(plan_file)
+    except OSError as exc:
+        print(f"cutproof: [PLAN_IO] cannot read {plan_file}: {exc}", file=sys.stderr)
+        return 2
+    if not stat.S_ISREG(stat_result.st_mode):
+        print("cutproof: [PLAN_FILE] plan is not a regular file", file=sys.stderr)
+        return 2
+    size = stat_result.st_size
     if size > MAX_PLAN_BYTES:
         print(
             f"cutproof: plan is {size} bytes; the limit is {MAX_PLAN_BYTES}",
@@ -252,16 +265,14 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         )
         return 2
     try:
-        plan = json.loads(plan_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        plan = loads_feed(plan_file.read_text(encoding="utf-8"), args.plan)
+    except FeedError as exc:
         print(f"cutproof: [PLAN_JSON] {exc}", file=sys.stderr)
         return 2
 
     report = verify_plan(feed, plan, allow_unconfirmed=args.allow_unconfirmed)
     if args.json:
-        json.dump(
-            verify_payload(report, args.plan), sys.stdout, indent=2, ensure_ascii=False
-        )
+        json.dump(verify_payload(report, args.plan), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
     else:
         sys.stdout.write(render_verify(report, args.plan))

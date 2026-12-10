@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-from .certify import VerifyReport
+from fractions import Fraction
+from typing import TYPE_CHECKING
+
+from .certify import PLAN_SCHEMA, VerifyReport
 from .controls import ControlIndex
-from .feed import Feed
+from .feed import Feed, canonical_hash
+from .fingerprint import document_hash
 from .graph import Graph
 from .models import Control
 from .paths import Path, PathSet
-from .solver import Run
+
+if TYPE_CHECKING:  # pragma: no cover
+    from .solver import Run
 
 
 def _split_paths(
@@ -17,9 +23,7 @@ def _split_paths(
     closable: list[Path] = []
     blind: list[tuple[Path, tuple[str, ...]]] = []
     for path in pathset.paths:
-        uncuttable = tuple(
-            edge_id for edge_id in path.edges if not index.by_edge.get(edge_id)
-        )
+        uncuttable = tuple(edge_id for edge_id in path.edges if not index.by_edge.get(edge_id))
         if uncuttable:
             blind.append((path, uncuttable))
         else:
@@ -28,6 +32,8 @@ def _split_paths(
 
 
 def _enumeration_state(pathset: PathSet) -> str:
+    if pathset.timed_out:
+        return "timeout (incomplete)"
     if pathset.truncated:
         return "capped (incomplete)"
     if pathset.depth_limited:
@@ -37,6 +43,13 @@ def _enumeration_state(pathset: PathSet) -> str:
 
 def _path_text(path: Path) -> str:
     return " -> ".join(path.nodes)
+
+
+def _exact(value: Fraction | int) -> int | str:
+    fraction = Fraction(value)
+    if fraction.denominator == 1:
+        return fraction.numerator
+    return str(fraction)
 
 
 def _control_coverage(
@@ -64,6 +77,17 @@ def _blind_rows(blind: list[tuple[Path, tuple[str, ...]]]) -> list[dict]:
     ]
 
 
+def _accepted_rows(run: Run) -> list[dict]:
+    return [
+        {
+            "path": list(path.nodes),
+            "edges": list(path.edges),
+            "risk": str(risk),
+        }
+        for path, risk in run.accepted
+    ]
+
+
 def render_analyze(
     feed: Feed,
     graph: Graph,
@@ -86,15 +110,9 @@ def render_analyze(
             f"{len(feed.groups)} groups, {len(feed.shares)} shares / "
             f"{len(graph.edges)} edges"
         ),
-        (
-            f"paths       : {len(pathset.paths)} total, {len(closable)} cuttable, "
-            f"{len(blind)} blind"
-        ),
+        (f"paths       : {len(pathset.paths)} total, {len(closable)} cuttable, {len(blind)} blind"),
         f"enumeration : {_enumeration_state(pathset)}",
-        (
-            f"controls    : {len(controls)} enabled, {len(excluded)} excluded, "
-            f"{disabled} disabled"
-        ),
+        (f"controls    : {len(controls)} enabled, {len(excluded)} excluded, {disabled} disabled"),
         "",
     ]
     if excluded:
@@ -110,14 +128,13 @@ def render_analyze(
             controls,
             key=lambda control: (-coverage.get(control.id, 0), control.id),
         )
-        lines.append(
-            f"  {'ID':<28} {'TYPE':<22} {'COST':>4}  {'EDGES':>5}  {'PATHS':>5}"
-        )
+        lines.append(f"  {'ID':<28} {'TYPE':<22} {'COST':>4}  {'EDGES':>5}  {'PATHS':>5}")
         for control in rows:
+            deps = f"  requires: {', '.join(control.requires)}" if control.requires else ""
             lines.append(
                 f"  {control.id:<28} {control.type:<22} {control.cost:>4}  "
                 f"{len(index.by_control.get(control.id, ())):>5}  "
-                f"{coverage.get(control.id, 0):>5}"
+                f"{coverage.get(control.id, 0):>5}{deps}"
             )
 
     lines.append("")
@@ -147,7 +164,8 @@ def analyze_payload(
     coverage = _control_coverage(closable, controls, index)
     return {
         "tool": "cutproof",
-        "format": 1,
+        "format": PLAN_SCHEMA,
+        "feed_sha256": canonical_hash(feed.data),
         "settings": settings,
         "graph": {
             "accounts": len(feed.accounts),
@@ -162,12 +180,15 @@ def analyze_payload(
             "blind": len(blind),
             "truncated": pathset.truncated,
             "depth_limited": pathset.depth_limited,
+            "timed_out": pathset.timed_out,
         },
+        "scope_incomplete": not pathset.enumeration_complete,
         "controls": [
             {
                 "id": control.id,
                 "type": control.type,
                 "cost": control.cost,
+                "requires": list(control.requires),
                 "removes_edges": len(index.by_control.get(control.id, ())),
                 "covers_paths": coverage.get(control.id, 0),
             }
@@ -188,9 +209,12 @@ def render_controls(controls: tuple[Control, ...], index: ControlIndex) -> str:
     lines.append("")
     lines.append(f"  {'ID':<28} {'TYPE':<22} {'COST':>4}  {'EDGES':>5}  NOTE")
     for control in sorted(controls, key=lambda item: item.id):
+        note = control.note
+        if control.requires:
+            note = (note + " " if note else "") + "requires: " + ", ".join(control.requires)
         lines.append(
             f"  {control.id:<28} {control.type:<22} {control.cost:>4}  "
-            f"{len(index.by_control.get(control.id, ())):>5}  {control.note}"
+            f"{len(index.by_control.get(control.id, ())):>5}  {note}"
         )
     return "\n".join(lines) + "\n"
 
@@ -202,9 +226,13 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
     disabled = sum(1 for control in run.feed.controls if not control.enabled)
     excluded = tuple(run.settings.get("exclude", ()))
     required = tuple(run.settings.get("require", ()))
+    incomplete = run.scope_incomplete
 
-    if result.status == "optimal":
-        status = "OPTIMAL"
+    if result.status == "timeout":
+        status = "TIMEOUT"
+        detail = "path enumeration did not finish within the time limit"
+    elif result.status == "optimal":
+        status = "OPTIMAL" if not incomplete else "OPTIMAL (enumerated paths only)"
         if result.proof == "bound":
             detail = "proven by dual bound"
         else:
@@ -216,8 +244,16 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
         status = "INFEASIBLE"
         detail = "some cuttable paths have no control"
 
+    if incomplete:
+        kind = (
+            "best expected-loss cut (incomplete path scope)"
+            if run.metric == "risk"
+            else "best cut (incomplete path scope)"
+        )
+    else:
+        kind = "expected-loss cut" if run.metric == "risk" else "minimum-cost cut"
     lines = [
-        "CUTPROOF — minimum-cost cut",
+        f"CUTPROOF — {kind}",
         "=" * 78,
         f"feed        : {run.feed.path}",
         (
@@ -229,11 +265,16 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
             f"controls    : {len(run.controls)} enabled, {len(excluded)} excluded, "
             f"{disabled} disabled"
         ),
+        f"metric      : {run.metric}",
         f"status      : {status} ({detail})",
-        f"cost        : {run.total_cost}",
-        f"lower bound : {run.lower_bound}",
+        f"cost        : {_exact(run.total_cost)}",
+        f"lower bound : {_exact(run.lower_bound)}",
         f"search      : {result.nodes} node(s), {result.elapsed:.3f} s",
-        f"scope       : {'complete' if run.scope_complete else 'incomplete'}",
+        (
+            "scope       : incomplete (enumeration capped, depth-limited or timed out)"
+            if incomplete
+            else "scope       : complete"
+        ),
     ]
     if required:
         lines.append("required    : " + ", ".join(required))
@@ -251,28 +292,44 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
                 f"{run.selected_hits.get(control.id, 0):>5}"
             )
 
+    if run.metric == "risk":
+        lines.append("")
+        lines.append("Accepted risk (paths left open, paid as expected loss)")
+        lines.append("-" * 78)
+        if not run.accepted:
+            lines.append("  none")
+        else:
+            for path, risk in run.accepted:
+                lines.append(f"  {_exact(risk):>10}  {_path_text(path)}")
+            lines.append(f"  {'total':>10}  {_exact(run.accepted_cost)}")
+
     lines.append("")
     lines.append("Certificate")
     lines.append("-" * 78)
-    lines.append(f"  cuttable paths closed      : {len(run.witness)}/{len(closable)}")
-    lines.append(f"  dual lower bound           : {run.lower_bound}")
+    lines.append(
+        f"  cuttable paths closed or accepted : "
+        f"{len(run.witness) + len(run.accepted)}/{len(closable)}"
+    )
+    lines.append(f"  dual lower bound                  : {_exact(run.lower_bound)}")
     gap = run.total_cost - run.lower_bound
     if gap == 0:
-        lines.append("  gap                        : 0")
+        lines.append("  gap                               : 0")
     elif result.optimal:
-        lines.append(f"  gap                        : {gap} (closed by exhaustive search)")
+        lines.append(
+            f"  gap                               : {_exact(gap)} (closed by exhaustive search)"
+        )
     else:
         lines.append(
-            f"  gap                        : {gap} (best cut may be this far above the bound)"
+            f"  gap                               : {_exact(gap)} "
+            "(best cut may be this far above the bound)"
         )
     if blind:
-        lines.append(f"  residual (uncuttable)      : {len(blind)} path(s)")
+        lines.append(f"  residual (uncuttable)             : {len(blind)} path(s)")
 
     if run.forced:
         lines.append("")
         lines.append(
-            "Forced by reduction: "
-            + ", ".join(sorted(control.id for control in run.forced))
+            "Forced by reduction: " + ", ".join(sorted(control.id for control in run.forced))
         )
     if run.dominated:
         lines.append(
@@ -301,6 +358,8 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
         lines.append("-" * 78)
         for path, control_id in run.witness:
             lines.append(f"  {control_id:<28} {_path_text(path)}")
+        for path, risk in run.accepted:
+            lines.append(f"  {'__accepted__':<28} {_path_text(path)} (risk {_exact(risk)})")
 
     return "\n".join(lines) + "\n"
 
@@ -308,6 +367,7 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
 def plan_payload(run: Run) -> dict:
     result = run.result
     selected = sorted(run.selected, key=lambda control: control.id)
+    scale = run.scale
 
     dual_paths = []
     for path_index, value in sorted(result.dual_y.items()):
@@ -315,35 +375,56 @@ def plan_payload(run: Run) -> dict:
             continue
         path = run.solver_paths[path_index]
         dual_paths.append(
-            {"path": list(path.nodes), "edges": list(path.edges), "y": str(value)}
+            {
+                "path": list(path.nodes),
+                "edges": list(path.edges),
+                "y": str(value / scale),
+            }
         )
 
     dual_loads = []
     for control_index, value in sorted(result.dual_load.items()):
-        if value <= 0 or control_index >= len(run.controls):
+        if value <= 0 or control_index >= len(run.solver_ids):
             continue
-        control = run.controls[control_index]
+        if control_index < run.real_count:
+            control = run.controls[control_index]
+            control_id = control.id
+            kind = "control"
+        else:
+            control_id = run.solver_ids[control_index]
+            kind = "accept"
         dual_loads.append(
-            {"control": control.id, "load": str(value), "cost": control.cost}
+            {
+                "control": control_id,
+                "kind": kind,
+                "load": str(value / scale),
+                "cost": _exact(Fraction(run.solver_costs[control_index], scale)),
+            }
         )
 
-    return {
+    payload: dict = {
         "tool": "cutproof",
-        "format": 1,
+        "format": PLAN_SCHEMA,
+        "schema_version": PLAN_SCHEMA,
         "fingerprint": run.fingerprint,
+        "feed_sha256": canonical_hash(run.feed.data),
         "settings": run.settings,
+        "metric": run.metric,
         "status": result.status,
         "optimal": result.optimal,
         "proof": result.proof,
-        "total_cost": run.total_cost,
+        "total_cost": _exact(run.total_cost),
         "lower_bound": str(run.lower_bound),
+        "scope_incomplete": run.scope_incomplete,
         "scope_complete": run.scope_complete,
         "paths": {
             "total": len(run.paths.paths),
-            "cuttable": len(run.witness),
+            "cuttable": len(run.witness) + len(run.accepted),
             "blind": len(run.blind),
             "truncated": run.paths.truncated,
             "depth_limited": run.paths.depth_limited,
+            "timed_out": run.paths.timed_out,
+            "accepted": len(run.accepted),
         },
         "search": {
             "nodes": result.nodes,
@@ -355,19 +436,23 @@ def plan_payload(run: Run) -> dict:
                 "id": control.id,
                 "type": control.type,
                 "cost": control.cost,
+                "requires": list(control.requires),
                 "removes_edges": len(run.index.by_control.get(control.id, ())),
                 "covers_paths": run.selected_hits.get(control.id, 0),
             }
             for control in selected
         ],
+        "accepted": _accepted_rows(run),
+        "accepted_risk": str(run.accepted_cost),
         "forced": sorted(control.id for control in run.forced),
         "dominated": sorted(control.id for control in run.dominated),
         "irrelevant": sorted(control.id for control in run.irrelevant),
         "certificate": {
             "lower_bound": str(run.lower_bound),
             "required_cost": run.required_cost,
-            "solver_lower_bound": str(result.lower_bound),
-            "dual_paths": dual_paths[:100],
+            "forced_cost": sum(control.cost for control in run.forced),
+            "solver_lower_bound": str(result.lower_bound / scale),
+            "dual_paths": dual_paths,
             "dual_paths_total": len(dual_paths),
             "dual_loads": dual_loads,
         },
@@ -390,6 +475,8 @@ def plan_payload(run: Run) -> dict:
         ],
         "blind_spots_total": len(run.blind),
     }
+    payload["plan_sha256"] = document_hash(payload)
+    return payload
 
 
 def verify_payload(report: VerifyReport, plan_path: str) -> dict:
@@ -400,14 +487,21 @@ def verify_payload(report: VerifyReport, plan_path: str) -> dict:
         "tool": "cutproof",
         "plan": plan_path,
         "ok": report.ok,
+        "schema_match": report.schema_match,
+        "feed_hash_match": report.feed_hash_match,
+        "plan_hash_match": report.plan_hash_match,
         "cut_valid": report.cut_valid,
         "cost_matches": report.cost_matches,
         "paths_match": report.paths_match,
         "optimal_claimed": report.optimal_claimed,
         "optimal_confirmed": report.optimal_confirmed,
-        "recomputed_cost": report.recomputed_cost,
-        "recomputed_optimum": report.recomputed_optimum,
+        "optimality_method": report.optimality_method,
+        "recomputed_cost": _exact(report.recomputed_cost),
+        "recomputed_optimum": (
+            None if report.recomputed_optimum is None else _exact(report.recomputed_optimum)
+        ),
         "checked_paths": report.checked_paths,
+        "scope_incomplete": report.scope_incomplete,
         "surviving_cuttable": path_rows(report.surviving_closable),
         "residual": path_rows(report.residual),
         "problems": report.problems,
@@ -420,22 +514,26 @@ def render_verify(report: VerifyReport, plan_path: str) -> str:
         "CUTPROOF — plan verification",
         "=" * 78,
         f"plan        : {plan_path}",
-        (
-            f"paths       : {report.checked_paths} checked, "
-            f"{len(report.residual)} residual"
-        ),
+        (f"paths       : {report.checked_paths} checked, {len(report.residual)} residual"),
         f"result      : {'PASS' if report.ok else 'FAIL'}",
+        f"schema      : {'matches' if report.schema_match else 'MISMATCH'}",
+        f"feed hash   : {'matches' if report.feed_hash_match else 'MISMATCH'}",
+        f"plan hash   : {'matches' if report.plan_hash_match else 'MISMATCH'}",
         f"cut         : {'valid' if report.cut_valid else 'INVALID'}",
         (
-            f"cost        : {report.recomputed_cost} "
+            f"cost        : {_exact(report.recomputed_cost)} "
             f"({'matches plan' if report.cost_matches else 'does not match plan'})"
         ),
         f"path set    : {'matches plan' if report.paths_match else 'differs from plan'}",
     ]
+    if report.scope_incomplete:
+        lines.append("scope       : incomplete (enumeration capped, depth-limited or timed out)")
     if report.optimal_claimed:
         confirmation = "confirmed" if report.optimal_confirmed else "not confirmed"
+        if report.optimality_method:
+            confirmation += f" ({report.optimality_method})"
         if report.recomputed_optimum is not None:
-            confirmation += f" (re-solve: {report.recomputed_optimum})"
+            confirmation += f" (optimum: {_exact(report.recomputed_optimum)})"
         lines.append(f"optimality  : {confirmation}")
     else:
         lines.append("optimality  : not claimed by the plan")

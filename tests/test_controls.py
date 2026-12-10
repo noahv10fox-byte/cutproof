@@ -51,9 +51,7 @@ def test_share_acl_control_is_one_edge(example_feed):
 
 def test_nested_group_control(example_feed):
     _graph, _, index = _index(example_feed)
-    assert index.by_control["c-remove-helpdesk-nesting"] == (
-        "nested_group:g-helpdesk->g-users",
-    )
+    assert index.by_control["c-remove-helpdesk-nesting"] == ("nested_group:g-helpdesk->g-users",)
 
 
 def test_control_with_no_matching_edge(example_feed):

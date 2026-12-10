@@ -51,37 +51,27 @@ def expand_control(control: Control, graph: Graph) -> tuple[str, ...]:
     elif t == "remove_membership":
         account, group = p["account"], p["group"]
         seeds = {
-            e.id
-            for e in edges
-            if e.type == "member_of" and e.src == account and e.dst == group
+            e.id for e in edges if e.type == "member_of" and e.src == account and e.dst == group
         }
     elif t == "remove_nested_group":
         member, parent = p["member"], p["parent"]
         seeds = {
-            e.id
-            for e in edges
-            if e.type == "nested_group" and e.src == member and e.dst == parent
+            e.id for e in edges if e.type == "nested_group" and e.src == member and e.dst == parent
         }
     elif t == "remove_reach":
         account, host = p["account"], p["host"]
         seeds = {
-            e.id
-            for e in edges
-            if e.type == "can_reach_host" and e.src == account and e.dst == host
+            e.id for e in edges if e.type == "can_reach_host" and e.src == account and e.dst == host
         }
     elif t == "segment_host":
         host = p["host"]
         seeds = {
-            e.id
-            for e in edges
-            if e.dst == host and e.type in ("can_reach_host", "local_admin_on")
+            e.id for e in edges if e.dst == host and e.type in ("can_reach_host", "local_admin_on")
         }
     elif t == "remove_local_admin":
         account, host = p["account"], p["host"]
         seeds = {
-            e.id
-            for e in edges
-            if e.type == "local_admin_on" and e.src == account and e.dst == host
+            e.id for e in edges if e.type == "local_admin_on" and e.src == account and e.dst == host
         }
     elif t == "rotate_local_admin":
         host = p["host"]

@@ -103,9 +103,7 @@ def test_analyze_json_with_exclusion(example_path, capsys):
     assert code == 0
     assert payload["paths"]["total"] == 10
     assert payload["settings"]["exclude"] == ["c-laps-file01"]
-    assert all(
-        control["id"] != "c-laps-file01" for control in payload["controls"]
-    )
+    assert all(control["id"] != "c-laps-file01" for control in payload["controls"])
 
 
 def test_solve_require_and_exclude(example_path, capsys):

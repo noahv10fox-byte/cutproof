@@ -1,0 +1,28 @@
+{
+  "_comment": "Fictional risk example. One contractor path with a 50% start probability and a 200 impact; accepting the risk costs 100, the control costs 40.",
+  "accounts": [{"id": "u-contractor", "name": "contractor"}],
+  "hosts": [{"id": "h-finance", "name": "FINANCE01"}],
+  "groups": [],
+  "shares": [
+    {
+      "id": "s-payroll",
+      "path": "\\\\FINANCE01\\payroll",
+      "host": "h-finance",
+      "allowed_accounts": ["u-contractor"],
+      "sensitive": true
+    }
+  ],
+  "controls": [
+    {
+      "id": "c-disable-contractor",
+      "type": "disable_account",
+      "account": "u-contractor",
+      "cost": 40,
+      "note": "Remove the account and every outgoing path."
+    }
+  ],
+  "risk": {
+    "start_probability": {"u-contractor": 0.5},
+    "impact": {"s-payroll": 200}
+  }
+}

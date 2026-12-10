@@ -58,7 +58,9 @@ class Graph:
         """Small helper for tests and ad-hoc queries."""
         found: dict[tuple[str, ...], Path] = {}
 
-        def walk(node: str, visited: set[str], npath: tuple[str, ...], epath: tuple[str, ...]) -> None:
+        def walk(
+            node: str, visited: set[str], npath: tuple[str, ...], epath: tuple[str, ...]
+        ) -> None:
             if node in targets and epath:
                 found.setdefault(epath, Path(npath, epath))
                 return
@@ -114,9 +116,7 @@ def build_graph(feed: Feed) -> Graph:
                 share_id,
                 {"permission": permission, "via": "group"},
             )
-        for account in dict.fromkeys(
-            hosts[host_id].get("local_admin_accounts", ())
-        ):
+        for account in dict.fromkeys(hosts[host_id].get("local_admin_accounts", ())):
             graph.add(
                 "admin_access_share",
                 account,

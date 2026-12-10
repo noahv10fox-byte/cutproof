@@ -1,15 +1,34 @@
 # cutproof
 
-**The cheapest set of changes that closes every attack path. With a proof.**
+**The cheapest set of changes that closes every attack path in the enumerated scope. With a proof.**
 
 [![CI](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-`cutproof` reads an authorized posture feed, enumerates the paths from your entry identities to your crown jewels, and chooses the controls that close **all** of them at the lowest total cost. It does not rank edges by hand. It solves the minimum-cost cut exactly, then emits a certificate that a reviewer can check.
+## Qué garantiza y qué no / What it guarantees and what it does not
 
-A greedy remediation plan can be more expensive than the optimum, and it cannot tell you that it is optimal. `cutproof` can. When the instance is hard, it says how far the result can be from optimal instead of pretending.
+**Garantiza / It guarantees**
+
+- Que el corte elegido cubre **todos los caminos enumerados** con ese feed, ese alcance y esos topes. / The selected cut covers every enumerated path for that feed, scope and caps.
+- Que el coste (o coste + riesgo aceptado) es mínimo **dentro de ese conjunto de caminos** cuando el plan termina con `optimal: true`, y emite una cota dual que un tercero puede comprobar. Si el presupuesto de búsqueda se agota, el plan dice `NOT PROVEN` y muestra la cota. / The cost (or cost + accepted risk) is minimal within that path set when the plan ends with `optimal: true`, with a dual bound a third party can check. If the search budget runs out, the plan says `NOT PROVEN` and reports the bound.
+- Que los controles obligatorios y sus dependencias están seleccionados y pagados una sola vez. / Required controls and their dependencies are selected and paid once.
+- Que el JSON lleva versión de esquema, hash del feed y hash del plan. / The JSON carries a schema version, feed hash and plan hash.
+
+**No garantiza / It does not guarantee**
+
+- **Completitud de la red.** Si `--max-paths` corta, si `--max-depth` corta, o si vence `--time-limit`, el plan es `scope_incomplete`. El resultado es óptimo **solo para los caminos vistos**, y el informe no lo llama "mínimo". / **Network completeness.** If a cap or the time limit stops enumeration, the plan is `scope_incomplete`; the result is optimal only for the paths that were seen, and the report does not call it a minimum.
+- **Que el feed sea verdad.** cutproof no descubre la red. Si el feed omite una relación, el modelo la omite. / That the feed is true. cutproof does not discover the network; a missing relationship is a missing path.
+- **Que un camino ciego se pueda cerrar.** Un camino con una arista sin control es un *blind spot*; se informa y nunca se cuenta como resuelto. / That a blind path can be closed. A path with an edge no control removes is a blind spot; it is reported and never counted as solved.
+- **Que el riesgo esté calibrado.** La probabilidad y el impacto vienen del feed. cutproof calcula, no valida esas estimaciones. / That risk is calibrated. Probability and impact come from the feed; cutproof calculates, it does not validate those estimates.
+- **Una prueba criptográfica de autoría.** Los hashes detectan cambios accidentales o ediciones simples; no son una firma. / A cryptographic proof of authorship. Hashes detect accidental or simple edits; they are not a signature.
+
+---
+
+`cutproof` reads an authorized posture feed, enumerates the paths from your entry identities to your crown jewels, and chooses the controls that close the paths at the lowest total cost. It solves the minimum-cost cut exactly over that enumerated set, then emits a certificate a reviewer can check.
+
+A naive greedy remediation plan can be more expensive than the optimum, and it cannot tell you that it is optimal. `cutproof` can.
 
 ```text
 $ python cutproof.py solve examples/posture.json --allow-residual
@@ -19,28 +38,12 @@ feed        : examples\posture.json
 paths       : 10 total, 9 cuttable, 1 blind
 enumeration : complete
 controls    : 13 enabled, 0 excluded, 0 disabled
+metric      : cost
 status      : OPTIMAL (proven by dual bound)
 cost        : 16
 lower bound : 16
 search      : 1 node(s), 0.000 s
 scope       : incomplete
-
-Selected controls
-------------------------------------------------------------------------------
-  ID                           TYPE                   COST  PATHS
-  c-laps-file01                rotate_local_admin        2      4
-  c-remove-admin-membership    remove_membership         6      1
-  c-remove-maria-membership    remove_membership         5      1
-  c-remove-share-admin-backups remove_share_access       1      1
-  c-remove-share-admin-finance remove_share_access       1      1
-  c-remove-share-maria-finance remove_share_access       1      1
-
-Certificate
-------------------------------------------------------------------------------
-  cuttable paths closed      : 9/9
-  dual lower bound           : 16
-  gap                        : 0
-  residual (uncuttable)      : 1 path(s)
 ```
 
 `scope: incomplete` is honest: one path has no available control and cannot be cut. The tool reports it instead of hiding it:
@@ -52,7 +55,28 @@ Blind spots (report these, they cannot be cut with this catalog)
     no control for: can_access_share:u-svc-backup->s-backups
 ```
 
-`--allow-residual` makes the exit code ignore that known gap. Without it, an incomplete scope exits `1`, which is what a CI gate should see.
+`--allow-residual` makes the exit code ignore known blind spots. Without it, an incomplete scope exits `1`. A capped or timed-out enumeration always exits `1`, even with `--allow-residual`.
+
+---
+
+## Greedy is not enough: a small number
+
+Take three paths and two controls:
+
+| Control | Closes | Cost |
+| --- | --- | ---: |
+| `narrow` | paths 1 and 2 | 2 |
+| `broad` | paths 1, 2 and 3 | 5 |
+
+A naive greedy picks the best cost per newly covered path. `narrow` covers 2 paths for 2 (ratio 1); `broad` covers 3 for 5 (ratio 1.67). Greedy buys `narrow`, then must buy `broad` for path 3:
+
+```text
+greedy: narrow + broad = 7
+cutproof: broad        = 5
+saved:                  2  (29%)
+```
+
+The exact solver sees the whole instance, not one step at a time. `tests/test_greedy_gap.py` checks these numbers.
 
 ---
 
@@ -108,15 +132,18 @@ cutproof solve examples/posture.json --exclude c-laps-file01 --allow-residual
 # 6. "The vendor already disables Maria's account." Keep it and optimise the rest.
 cutproof solve examples/posture.json --require c-disable-maria --allow-residual
 
-# 7. Save the plan and prove it from scratch
+# 7. Minimise control cost plus accepted expected loss.
+cutproof solve examples/risk.json --metric risk
+
+# 8. Save the plan and prove it from scratch
 cutproof solve examples/posture.json --allow-residual -o plan.json
 cutproof verify examples/posture.json plan.json
 
-# 8. Machine-readable analysis or plan
+# 9. Machine-readable analysis or plan
 cutproof analyze examples/posture.json --json > inventory.json
 cutproof solve examples/posture.json --json > plan.json
 
-# 9. What does each control remove?
+# 10. What does each control remove?
 cutproof controls examples/posture.json
 ```
 
@@ -157,21 +184,19 @@ Four node kinds: `account`, `host`, `group`, `share`. Six edge types, all derive
 
 `admin_access_share` keeps `provenance`: it exists only because a specific `local_admin_on` edge exists. Remove the base edge and the derived edge disappears. That is why rotating a local admin password closes the share paths it created.
 
-Two deliberate choices:
-
-* **Reachability is feed-driven.** An account reaches a host only if the feed says so. No blanket "everyone can reach everything".
-* **Reaching a host is not owning its data.** Only local admin of a host grants its shares. A plain SMB user does not.
-
-### Paths
+### Paths and incomplete scope
 
 A path is a **simple** path: no repeated nodes, at least one edge, ending at the first target it reaches. Enumeration has hard caps:
 
 * `--max-paths` (default 2000, hard maximum 20 000)
 * `--max-depth` (default 12, hard maximum 64)
+* `--time-limit` (default 10 s; the same budget covers enumeration and search)
 
-When a cap is hit, the plan marks `truncated` / `depth_limited` and `scope_complete` becomes `false`. The solver is still exact over the paths it saw, but it does not claim the paths it did not see.
+When a cap or the clock stops enumeration, the plan marks `truncated`, `depth_limited` or `timed_out`, sets `scope_incomplete: true`, and the text report says **"best cut (incomplete path scope)"**. It never calls that result a minimum over the network. The solver is still exact over the paths it saw; it does not claim the paths it did not see.
 
-### Controls
+The hard path limit is deliberate. A graph with 100 000 paths is rejected before it can consume unbounded memory. A slow enumeration that reaches the time limit returns a clear `TIMEOUT` status instead of hanging.
+
+### Controls and dependencies
 
 A control is a remediation unit with an integer cost. It removes a specific set of edges, including derived edges. A control that matches no current edge is allowed but does nothing.
 
@@ -186,19 +211,60 @@ A control is a remediation unit with an integer cost. It removes a specific set 
 | `rotate_local_admin` | `host` | every reused local-admin login to the host and its derived share access |
 | `remove_share_access` | `principal`, `share` | one ACL edge (principal may be an account or a group) |
 
-`segment_host` removes `local_admin_on` too on purpose: an unreachable host cannot be used for lateral movement, even if the local admin account still exists.
+A control may declare `requires: ["other-control"]`. Selecting it selects the whole transitive dependency closure, and every control is paid once. Cycles are allowed and closed. If a dependency is disabled or excluded, the dependent control is unavailable and the solve fails with a clear error. `--require` expands to the closure too.
+
+```json
+{
+  "id": "c-disable-contractor",
+  "type": "disable_account",
+  "account": "u-contractor",
+  "cost": 40,
+  "requires": ["c-rotate-vpn"]
+}
+```
 
 If every edge of a path can be removed by some enabled control, the path is **cuttable**. If at least one edge has no control, the path is a **blind spot**: no combination of controls can close it. Blind spots are reported separately and never counted as solved.
+
+### Risk as expected loss
+
+`--metric cost` (default) requires every cuttable path to be closed and minimises control cost. `--metric risk` adds a synthetic option to leave a path open and pay its expected loss:
+
+```text
+risk(path) = start_probability[start]
+          × product(edge_probability[edge type])
+          × impact[target]
+```
+
+The objective becomes:
+
+```text
+minimise  sum(control cost) + sum(risk of accepted paths)
+```
+
+The solver is the same weighted hitting-set solver. Risk values are exact rationals; cutproof scales them by a common denominator and keeps integer arithmetic internally. A control that costs less than the risk it removes is selected; otherwise the plan accepts the risk and reports it. Blind paths are still reported; they are not silently "accepted".
+
+Risk inputs live at the top level of the feed:
+
+```json
+"risk": {
+  "start_probability": {"u-contractor": 0.5},
+  "edge_probability": {"can_access_share": 1.0},
+  "impact": {"s-payroll": 200}
+}
+```
+
+Every start used by a path needs a `start_probability`; every target needs an `impact`. A missing edge-type probability means 1.0. The example in `examples/risk.json` has one path with risk 100 and a control for 40.
 
 ---
 
 ## Exactness: how the proof works
 
-Let `C(p)` be the controls that cut at least one edge of path `p`, and `cost(c)` the cost of control `c`. Choosing a cut is this integer program:
+Let `C(p)` be the controls that cut at least one edge of path `p`, and `cost(c)` the cost of control `c` (scaled risk for accepted paths). Choosing a cut is this integer program:
 
 ```text
 min   Σ cost(c) · x[c]
-s.t.  Σ x[c] over c ∈ C(p)  ≥  1     for every path p
+s.t.  Σ x[c] over c ∈ C(p)  ≥  1     for every cuttable path p
+      x[c] ≤ x[d]                    for every dependency c requires d
       x[c] ∈ {0, 1}
 ```
 
@@ -210,34 +276,33 @@ s.t.  Σ y[p] over p hit by c  ≤  cost(c)     for every control c
       y[p] ≥ 0
 ```
 
-Every feasible dual solution is a **lower bound** on any cut. The solver builds one by raising `y[p]` for an uncovered path until one control that hits it becomes tight. It tries several deterministic path orders and keeps the best bound. If the incumbent cut costs the same as this bound, the cut is optimal — no enumeration of all subsets is needed.
+Every feasible dual solution is a **lower bound** on any cut, including a dependency-constrained cut (dependencies only remove feasible solutions). The solver builds a bound by raising `y[p]` for an uncovered path until one control that hits it becomes tight. It tries several deterministic path orders and keeps the best bound. If the incumbent cut costs the same as this bound, the cut is optimal.
 
-All costs and dual values use exact `Fraction` arithmetic, so equality is real equality, not a floating-point coincidence.
+All costs and dual values are exact rationals or scaled integers, so equality is real equality, not a floating-point coincidence.
 
 ### The algorithm
 
 1. Enumerate paths and build one bitmask per control (the set of paths it hits).
-2. **Force** a control when some path has exactly one candidate left; remove the paths it covers.
-3. **Dominance**: drop control `b` when another control `a` covers a superset of `b`'s remaining paths at no higher cost (tie-broken by id).
-4. **Greedy incumbent**: pick the control with the lowest cost per newly covered path, then drop redundant picks.
-5. **Branch and bound**: branch on the path with the fewest candidates (MRV); prune a node when `cost so far + dual bound ≥ incumbent`. Memoize states by uncovered-path mask and best cost.
-6. **Certificate**: emit one witness control per covered path and the dual loads/costs.
+2. For plain instances: force a control when a path has one candidate; drop dominated controls; build a greedy incumbent; branch and bound with the dual bound.
+3. For instances with dependencies: branch on dependency-closed selections; selecting a control adds its whole closure and pays only new controls. The dual bound is still valid.
+4. For risk: add one synthetic control per path with cost equal to the path risk; it covers only that path.
+5. Emit one witness control per covered path, accepted-risk rows, and the dual certificate.
 
-Reductions are safe: forced controls appear in every feasible solution; dropping a dominated control never removes the only optimal solution. Random tests compare the solver against brute force over subsets, and check that every dual load respects its control cost.
+Random tests compare the solver against brute force over subsets, including random dependency DAGs. The certificate verifier has its own search and never imports the solver.
 
 ### When it cannot prove optimality
 
-The problem is NP-hard. The search has `--budget-nodes` (default 200 000) and `--time-limit` (default 10 s). If both are exhausted before the bound meets the incumbent, the status is:
+The problem is NP-hard. The search has `--budget-nodes` (default 200,000) and `--time-limit` (default 10 s). If both are exhausted before the bound meets the incumbent, the status is:
 
 ```text
 status : NOT PROVEN (search budget exhausted)
 ```
 
-The chosen controls are still a valid cut, and the lower bound still tells you how far the result can be from optimal. Increase the budget or narrow the scope (`--targets`, `--max-paths`) to finish the proof.
+The chosen controls are still a valid cut, and the lower bound still tells you how far the result can be from optimal. Increase the budget or narrow the scope.
 
 ---
 
-## Constraints: exclude and require
+## Constraints: exclude, require and depend
 
 Real remediation has constraints. `cutproof` optimises under them and proves optimality **under the same constraints**.
 
@@ -250,16 +315,17 @@ cutproof solve posture.json --require c-disable-maria --require c-remove-admin-m
 ```
 
 * `--exclude ID` removes a control from the catalog. It cannot appear in the solution.
-* `--require ID` keeps a control in the solution. Its cost is paid up front, the paths it covers are removed, and the rest is solved exactly. Required controls are valid only if they exist and are enabled.
+* `--require ID` keeps a control in the solution. Its cost is paid up front, the paths it covers are removed, and the rest is solved exactly. Its `requires` closure is included.
 * A control cannot be both required and excluded; this exits `2`.
-* Costs and lower bounds in the report include required controls.
-* The plan records both lists under `settings`, so `verify` re-solves under the same rules.
+* A remaining control that requires an excluded control makes the instance invalid; this exits `2`.
+* Costs and lower bounds include required controls.
+* The plan records both lists under `settings`, so `verify` rebuilds the same rules.
 
 ---
 
-## Verifying a plan
+## Verifying a plan, without trusting the solver
 
-A plan is a claim. `verify` re-derives everything from the feed:
+A plan is a claim. `verify` re-derives everything from the feed with `certify.py`, which **does not import the solver**:
 
 ```bash
 cutproof solve examples/posture.json --allow-residual -o plan.json
@@ -272,23 +338,30 @@ CUTPROOF — plan verification
 plan        : plan.json
 paths       : 10 checked, 1 residual
 result      : PASS
+schema      : matches
+feed hash   : matches
+plan hash   : matches
 cut         : valid
 cost        : 16 (matches plan)
 path set    : matches plan
-optimality  : confirmed (re-solve: 16)
+optimality  : confirmed (dual bound) (optimum: 16)
 ```
 
 It checks:
 
-1. The selected controls exist, are enabled, cost what the plan says, and respect `require` / `exclude`.
-2. Every cuttable path is hit; otherwise it prints concrete surviving paths.
-3. The path set matches the plan (a changed feed makes the plan stale).
-4. The **fingerprint** matches. The fingerprint is a SHA-256 of the edges, control costs and removals, scope and caps. If the feed changes, the certificate is no longer for that feed and verification fails.
-5. If the plan claims optimality, a fresh solve under the same constraints must find the same cost.
+1. **Schema**: `schema_version` and `format` are both `2`.
+2. **Feed hash**: SHA-256 of the canonical feed JSON matches `feed_sha256`.
+3. **Plan hash**: SHA-256 of the plan body (without `plan_sha256`) matches; an edited plan fails.
+4. **Scope**: the path count and caps match; a complete-scope claim over a capped or timed-out enumeration fails.
+5. Selected controls exist, are enabled, respect `require` / `exclude`, and all their `requires` are selected.
+6. **Every cuttable path is cut or its risk is accepted.** Surviving paths are printed as counterexamples.
+7. **Cost** equals selected controls plus accepted risk, exactly.
+8. **Dual certificate**: every load respects its control cost; `lower_bound = required_cost + forced_cost + sum(y)`.
+9. If the dual bound is not tight, an **independent branch and bound** inside `certify.py` confirms no cheaper cut. It has its own time and node budget; if it cannot finish, verification fails unless `--allow-unconfirmed` is used.
 
-Old plans without a fingerprint still verify, with a warning that feed drift cannot be checked. A plan larger than 8 MiB is rejected before parsing.
+The verifier needs no third-party packages and no solver import. Its instance builder (`instance.py`) is shared for path, dependency and risk semantics, but the search code is separate.
 
-`--allow-unconfirmed` turns "optimality not confirmed within the budget" into a warning.
+The plan includes `feed_sha256`, `plan_sha256` and `schema_version`. Hashes are integrity checks, not signatures: anyone can recompute them after an edit. Use a signed release if you need authorship.
 
 Exit codes:
 
@@ -296,7 +369,7 @@ Exit codes:
 | ---: | --- |
 | `0` | verified / solved as claimed |
 | `1` | verification failed, not proven, or the scope is incomplete |
-| `2` | bad feed, bad arguments, missing file |
+| `2` | bad feed, bad arguments, missing file, unsafe plan file |
 
 ---
 
@@ -307,36 +380,44 @@ Exit codes:
 ```json
 {
   "tool": "cutproof",
-  "format": 1,
-  "fingerprint": "2075283dcb06b17f153953ceea9bae8c1cef4c9a2c046a878281aab7d6381fa4",
+  "format": 2,
+  "schema_version": 2,
+  "fingerprint": "e59dd1e5c84c9af9e8412f17e014c5020c70ba7f5d4534e009a19203b9c0145d",
+  "feed_sha256": "8c29c163e37e2b7184091d8e775947ff01468cbc9e159cb1436a97d6c97b892e",
   "settings": {
     "starts": ["u-admin", "u-juan", "u-maria", "u-svc-backup"],
     "targets": ["g-domain-admins", "g-server-admins", "s-backups", "s-finance"],
     "max_paths": 2000, "max_depth": 12,
     "budget_nodes": 200000, "time_limit": 10.0,
-    "exclude": [], "require": []
+    "exclude": [], "require": [], "metric": "cost"
   },
   "status": "optimal",
   "optimal": true,
   "proof": "bound",
   "total_cost": 16,
   "lower_bound": "16",
+  "scope_incomplete": false,
   "scope_complete": false,
   "paths": {"total": 10, "cuttable": 9, "blind": 1,
-            "truncated": false, "depth_limited": false},
+            "truncated": false, "depth_limited": false,
+            "timed_out": false, "accepted": 0},
   "selected": [{"id": "c-laps-file01", "type": "rotate_local_admin",
-                "cost": 2, "removes_edges": 8, "covers_paths": 4}],
+                "cost": 2, "requires": [],
+                "removes_edges": 8, "covers_paths": 4}],
+  "accepted": [],
+  "accepted_risk": "0",
   "required": [],
   "certificate": {
     "lower_bound": "16",
     "required_cost": 0,
+    "forced_cost": 2,
     "solver_lower_bound": "16",
     "dual_paths": [
-      {"path": ["u-admin", "s-backups"], "y": "1"},
-      {"path": ["u-admin", "g-domain-admins"], "y": "6"}
+      {"path": ["u-admin", "s-backups"], "edges": ["admin_access_share:u-admin->s-backups"], "y": "1"}
     ],
+    "dual_paths_total": 5,
     "dual_loads": [
-      {"control": "c-remove-admin-membership", "load": "6", "cost": 6}
+      {"control": "c-remove-admin-membership", "kind": "control", "load": "6", "cost": 6}
     ]
   },
   "witness": [
@@ -345,19 +426,18 @@ Exit codes:
      "covered_by": "c-laps-file01"}
   ],
   "blind_spots": [{"path": ["u-svc-backup", "s-backups"],
-                   "uncuttable": ["can_access_share:u-svc-backup->s-backups"]}]
+                   "uncuttable": ["can_access_share:u-svc-backup->s-backups"]}],
+  "plan_sha256": "…"
 }
 ```
 
-The witness list proves the cut; the dual list proves the bound. Together they are the certificate. `lower_bound` includes the required-control cost; `solver_lower_bound` is the dual part for the remaining paths. Field lists are capped in the JSON (100 dual paths, 200 witnesses, 50 blind spots) and the full counts are included.
-
-`analyze --json` returns the same graph/path inventory plus each control's `removes_edges` and `covers_paths`.
+`dual_paths` is complete in the real plan, not sampled: a verifier needs every `y[p]` to check the bound. The snippet above abbreviates the dual path and witness arrays for readability; `dual_paths_total` records the real count. Witness and blind-spot arrays are capped in the JSON for size and carry total counts. `analyze --json` returns the graph/path inventory plus each control's `requires`, `removes_edges` and `covers_paths`.
 
 ---
 
 ## Feed format
 
-The feed extends the familiar posture shape with a `controls` list:
+The feed extends the familiar posture shape with `controls` and optional `risk`:
 
 ```json
 {
@@ -381,12 +461,17 @@ The feed extends the familiar posture shape with a `controls` list:
   "controls": [
     {"id": "c-laps-file01", "type": "rotate_local_admin", "host": "h-file01", "cost": 2},
     {"id": "c-share-finance", "type": "remove_share_access",
-     "principal": "u-maria", "share": "s-finance", "cost": 1}
-  ]
+     "principal": "u-maria", "share": "s-finance", "cost": 1,
+     "requires": ["c-laps-file01"]}
+  ],
+  "risk": {
+    "start_probability": {"u-juan": 0.2},
+    "impact": {"s-finance": 100000}
+  }
 }
 ```
 
-Everything is validated before analysis: duplicate ids, dangling references, wrong node kinds, missing control parameters, negative costs, oversized files, too many controls and caps outside their hard limits all fail with a `[FEED_*]` error and exit code `2`.
+Everything is validated before analysis: duplicate JSON keys, NaN/Infinity, duplicate ids, dangling references, wrong node kinds, missing control parameters, non-integer costs, non-regular feed files, symlinks, oversized files, too many controls and caps outside their hard limits all fail with a `[FEED_*]` error and exit code `2`.
 
 Default scope:
 
@@ -394,18 +479,19 @@ Default scope:
 * **Targets:** high-privilege groups (`is_high_privilege`), sensitive shares (`sensitive`) and any node tagged `crown_jewel`.
 * `starts` / `targets` can also be declared at the top level of the feed, or overridden with `--starts` / `--targets`.
 
-The example in `examples/posture.json` is fictional and contains one deliberate blind spot.
+The example in `examples/posture.json` is fictional and contains one deliberate blind spot. `examples/risk.json` is fictional and shows expected-loss acceptance.
 
 ---
 
 ## Limits
 
 * **Simple paths only.** Cycles are not attack paths in this model.
-* **Paths are enumerated, not symbolized.** A very dense graph can hit the path cap; the plan says so and refuses to claim a complete scope.
+* **Completeness is over the enumeration.** A dense graph can hit a cap; the plan says so and refuses to claim a complete scope.
 * **At most 500 controls**, and they remove whole edges. Controls that only reduce risk without removing access (for example, adding logging) are not modeled as cuts.
-* **Integer, non-negative costs.** Costs are relative effort, not currency; use whatever unit your team budgets in.
-* **Exactness is over the enumerated path set.** Truncation and depth limits are reported, never hidden.
+* **Edge probabilities are per edge type.** The current feed shape does not carry per-edge probability overrides. This is a coarse model; do not present it as a calibrated loss estimate.
+* **Integer control costs.** Costs are relative effort, not currency; use whatever unit your team budgets in.
 * **One control catalog per feed.** What-if work is done with `--exclude`, `--require`, or by saving a plan and treating it as the next baseline.
+* **Hashes are integrity checks.** They are not signatures and do not prove who produced a plan.
 
 ---
 
@@ -414,33 +500,42 @@ The example in `examples/posture.json` is fictional and contains one deliberate 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest
-ruff check .
+python -m pytest --cov=cutproof --cov-fail-under=85
+python -m ruff check .
+python -m ruff format --check .
+python -m mypy
 ```
 
-73 tests, no network, no fixtures from a real environment:
+The suite includes:
 
-* `tests/test_solver.py` cross-checks branch and bound against exhaustive subset search on random instances, and checks every dual certificate.
-* `tests/test_certify.py` tampers with plans and feeds and asserts that verification fails.
-* `tests/test_fingerprint.py` covers stability and drift.
-* `tests/test_cli.py` covers exit codes, JSON, constraints and save/verify.
+* Two 300-case Hypothesis properties: random small abstract instances (including dependency DAGs) and random small posture feeds, both compared with brute force.
+* An optional `pytest -m slow` comparison with an ILP solver (`pip install -e ".[ilp]"`); it is skipped when PuLP is absent.
+* Hostile-feed tests: duplicate keys, NaN/Infinity, mixed types, directories, symlinks and the hard path cap.
+* A deterministic timeout test for enumeration and a `TIMEOUT` report test.
+* Certificate tests for schema, feed hash, plan hash, dependencies, accepted risk and an independent-search confirmation when the dual bound is not tight.
+* A test that `certify.py` has no import of the solver.
+* The greedy comparison from the section above.
 
-CI runs `ruff` and `pytest` on Python 3.9, 3.11 and 3.13. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with an 85% coverage floor on Python 3.9, 3.11 and 3.13. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 Layout:
 
 ```text
 src/cutproof/
 ├── models.py      Edge, Path, Control
-├── feed.py        load, validate, defaults
+├── feed.py        load, validate, risk model, hashes
 ├── graph.py       edge construction and provenance
 ├── controls.py    control catalog and expansion
-├── paths.py       bounded simple-path enumeration
-├── solver.py      reductions, dual bound, branch and bound, constraints
-├── fingerprint.py stable hash of the exact cut instance
-├── certify.py     independent plan verification
+├── paths.py       bounded simple-path enumeration with timeout
+├── instance.py    shared instance builder (no solver)
+├── solver.py      dependencies, risk, dual bound, branch and bound
+├── fingerprint.py stable hashes for instances and plans
+├── certify.py     independent verification (no solver import)
 ├── report.py      text and JSON output
 └── cli.py         subcommands and exit codes
 ```
+
+See [AGENTS.md](AGENTS.md) for the short command list, [SECURITY.md](SECURITY.md) for the threat model, and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 
