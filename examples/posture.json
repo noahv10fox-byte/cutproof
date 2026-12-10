@@ -1,0 +1,182 @@
+{
+  "_comment": "Fictional environment. Every identity and host is invented. The feed models posture only: no exploitation, no live access. One path is deliberately uncuttable to show the blind-spot report.",
+  "accounts": [
+    {"id": "u-juan", "name": "juan", "type": "domain_user"},
+    {"id": "u-maria", "name": "maria", "type": "domain_user"},
+    {"id": "u-admin", "name": "admin_desa", "type": "domain_admin", "is_admin": true},
+    {"id": "u-svc-backup", "name": "svc_backup", "type": "service_account"}
+  ],
+  "hosts": [
+    {
+      "id": "h-dc01",
+      "name": "DC01",
+      "os": "Windows Server",
+      "exposed_smb": true,
+      "reachable_accounts": ["u-admin"]
+    },
+    {
+      "id": "h-file01",
+      "name": "FILE01",
+      "os": "Windows",
+      "exposed_smb": true,
+      "reachable_accounts": ["u-juan", "u-maria", "u-svc-backup"],
+      "local_admin_accounts": ["u-juan", "u-maria"]
+    },
+    {
+      "id": "h-admin01",
+      "name": "ADMIN01",
+      "os": "Windows",
+      "exposed_rdp": true,
+      "reachable_accounts": ["u-maria"],
+      "local_admin_accounts": ["u-maria"]
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-domain-admins",
+      "name": "DOMAIN ADMINS",
+      "is_high_privilege": true,
+      "members": ["u-admin"]
+    },
+    {
+      "id": "g-server-admins",
+      "name": "SERVER ADMINS",
+      "is_high_privilege": true,
+      "members": ["u-maria"]
+    },
+    {
+      "id": "g-users",
+      "name": "USERS",
+      "members": ["u-maria", "g-helpdesk"]
+    },
+    {
+      "id": "g-helpdesk",
+      "name": "HELPDESK",
+      "members": ["u-juan"]
+    },
+    {
+      "id": "g-backup",
+      "name": "BACKUP OPERATORS",
+      "members": ["u-svc-backup"]
+    }
+  ],
+  "shares": [
+    {
+      "id": "s-finance",
+      "path": "\\\\FILE01\\finance",
+      "host": "h-file01",
+      "allowed_accounts": ["u-admin", "u-maria"],
+      "permissions": "read_write",
+      "sensitive": true
+    },
+    {
+      "id": "s-projects",
+      "path": "\\\\FILE01\\projects",
+      "host": "h-file01",
+      "allowed_accounts": ["u-juan"],
+      "allowed_groups": ["g-users"],
+      "permissions": "read"
+    },
+    {
+      "id": "s-backups",
+      "path": "\\\\FILE01\\backups",
+      "host": "h-file01",
+      "allowed_accounts": ["u-admin", "u-svc-backup"],
+      "permissions": "read_write",
+      "sensitive": true
+    }
+  ],
+  "controls": [
+    {
+      "id": "c-laps-file01",
+      "type": "rotate_local_admin",
+      "host": "h-file01",
+      "cost": 2,
+      "note": "Per-host local admin passwords. Cuts every admin-derived share path on FILE01."
+    },
+    {
+      "id": "c-segment-file01",
+      "type": "segment_host",
+      "host": "h-file01",
+      "cost": 3,
+      "note": "Segment FILE01. Blocks network reach and local-admin use, including derived share access."
+    },
+    {
+      "id": "c-remove-local-juan-file",
+      "type": "remove_local_admin",
+      "account": "u-juan",
+      "host": "h-file01",
+      "cost": 3
+    },
+    {
+      "id": "c-remove-local-maria-file",
+      "type": "remove_local_admin",
+      "account": "u-maria",
+      "host": "h-file01",
+      "cost": 3
+    },
+    {
+      "id": "c-remove-reach-juan-file",
+      "type": "remove_reach",
+      "account": "u-juan",
+      "host": "h-file01",
+      "cost": 2,
+      "note": "Blocks network reach only. Juan stays local admin, so his admin share paths survive."
+    },
+    {
+      "id": "c-remove-maria-membership",
+      "type": "remove_membership",
+      "account": "u-maria",
+      "group": "g-server-admins",
+      "cost": 5
+    },
+    {
+      "id": "c-disable-maria",
+      "type": "disable_account",
+      "account": "u-maria",
+      "cost": 7
+    },
+    {
+      "id": "c-remove-share-maria-finance",
+      "type": "remove_share_access",
+      "principal": "u-maria",
+      "share": "s-finance",
+      "cost": 1
+    },
+    {
+      "id": "c-remove-admin-membership",
+      "type": "remove_membership",
+      "account": "u-admin",
+      "group": "g-domain-admins",
+      "cost": 6
+    },
+    {
+      "id": "c-disable-admin",
+      "type": "disable_account",
+      "account": "u-admin",
+      "cost": 9
+    },
+    {
+      "id": "c-remove-share-admin-finance",
+      "type": "remove_share_access",
+      "principal": "u-admin",
+      "share": "s-finance",
+      "cost": 1
+    },
+    {
+      "id": "c-remove-share-admin-backups",
+      "type": "remove_share_access",
+      "principal": "u-admin",
+      "share": "s-backups",
+      "cost": 1
+    },
+    {
+      "id": "c-remove-helpdesk-nesting",
+      "type": "remove_nested_group",
+      "member": "g-helpdesk",
+      "parent": "g-users",
+      "cost": 1,
+      "note": "No target path uses this nesting today; included to show a control with no effect."
+    }
+  ]
+}
