@@ -42,8 +42,10 @@ dev = [
   "ruff==0.17.6",
   "build>=1.2",
   "twine>=5",
+  "cryptography>=41",
 ]
 ilp = ["pulp>=2.8"]
+sign = ["cryptography>=41"]
 
 [project.scripts]
 cutproof = "cutproof.cli:main"

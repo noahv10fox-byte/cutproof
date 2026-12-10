@@ -76,6 +76,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="cost",
         help="Minimise control cost, or control cost plus accepted expected path risk",
     )
+    solve.add_argument(
+        "--uncertainty",
+        type=float,
+        default=None,
+        help="Recompute plan with ±U risk perturbation (e.g. 0.10 or 0.25). Requires --metric risk.",
+    )
     solve.add_argument("--json", action="store_true", help="Print the plan as JSON")
     solve.add_argument(
         "--witness",
@@ -252,30 +258,42 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         exclude=args.exclude,
         require=args.require,
         metric=args.metric,
+        uncertainty=args.uncertainty,
     )
     payload = plan_payload(run)
 
     sign_key = getattr(args, "sign_key", None)
     if sign_key:
-        import base64
+        try:
+            import base64
 
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        except ImportError:
+            print(
+                "cutproof: signing requires the optional dependency 'cryptography' (pip install cutproof[sign])",
+                file=sys.stderr,
+            )
+            return 2
 
-        with open(sign_key, "rb") as handle:
-            key_bytes = handle.read()
-        if len(key_bytes) == 32:
-            private_key: Ed25519PrivateKey = Ed25519PrivateKey.from_private_bytes(key_bytes)
-        else:
-            from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        try:
+            with open(sign_key, "rb") as handle:
+                key_bytes = handle.read()
+            if len(key_bytes) == 32:
+                private_key: Ed25519PrivateKey = Ed25519PrivateKey.from_private_bytes(key_bytes)
+            else:
+                from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-            loaded = load_pem_private_key(key_bytes, password=None)
-            if not isinstance(loaded, Ed25519PrivateKey):
-                raise ValueError("sign key must be an ed25519 private key")
-            private_key = loaded
-        # Sign the plan hash (the plan hash covers the body without plan_sha256/signature).
-        message = payload["plan_sha256"].encode("ascii")
-        signature = private_key.sign(message)
-        payload["signature"] = base64.b64encode(signature).decode()
+                loaded = load_pem_private_key(key_bytes, password=None)
+                if not isinstance(loaded, Ed25519PrivateKey):
+                    raise ValueError("sign key must be an ed25519 private key")
+                private_key = loaded
+            # Sign the plan hash (the plan hash covers the body without plan_sha256/signature).
+            message = payload["plan_sha256"].encode("ascii")
+            signature = private_key.sign(message)
+            payload["signature"] = base64.b64encode(signature).decode()
+        except (ValueError, OSError) as exc:
+            print(f"cutproof: cannot sign plan: {exc}", file=sys.stderr)
+            return 2
 
     if args.output:
         Path(args.output).write_text(

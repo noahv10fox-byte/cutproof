@@ -25,6 +25,7 @@ cost, the incumbent is proven optimal.
 
 from __future__ import annotations
 
+import copy
 import time
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -828,6 +829,10 @@ class Run:
     solver_ids: tuple[str, ...] = ()
     solver_costs: tuple[int, ...] = ()
     real_count: int = 0
+    uncertainty: float | None = None
+    worst_case_cost: Fraction | None = None
+    favorable_cost: Fraction | None = None
+    plan_stable: bool | None = None
 
     @property
     def required_cost(self) -> int:
@@ -859,6 +864,52 @@ class Run:
         )
 
 
+def _perturb_feed(feed: Feed, uncertainty: float, *, direction: str) -> Feed:
+    """Return a copy of feed with risk inputs perturbed."""
+    data = copy.deepcopy(feed.data)
+    risk = data.get("risk")
+    if not isinstance(risk, dict):
+        return feed
+    factor_up = 1.0 + uncertainty
+    factor_down = max(0.0, 1.0 - uncertainty)
+    # Worst case for defender: higher probability/impact => more expected loss.
+    if direction == "worst":
+        p_factor = factor_up
+        i_factor = factor_up
+    else:
+        p_factor = factor_down
+        i_factor = factor_down
+
+    def scale_prob_map(key: str) -> None:
+        m = risk.get(key)
+        if not isinstance(m, dict):
+            return
+        for k, v in list(m.items()):
+            try:
+                val = float(v) * p_factor
+            except (TypeError, ValueError):
+                continue
+            if key in ("start_probability", "edge_probability"):
+                val = min(1.0, val)
+            val = max(0.0, val)
+            m[k] = round(val, 12)
+
+    scale_prob_map("start_probability")
+    scale_prob_map("edge_probability")
+    imp = risk.get("impact")
+    if isinstance(imp, dict):
+        for k, v in list(imp.items()):
+            try:
+                val = float(v) * i_factor
+            except (TypeError, ValueError):
+                continue
+            imp[k] = max(0.0, round(val, 12))
+
+    from .feed import parse_feed
+
+    return parse_feed(data, feed.path)
+
+
 def solve_feed(
     feed: Feed,
     starts: Sequence[str] | None = None,
@@ -871,6 +922,7 @@ def solve_feed(
     exclude: Sequence[str] = (),
     require: Sequence[str] = (),
     metric: str = "cost",
+    uncertainty: float | None = None,
 ) -> Run:
     started = time.monotonic()
     if time_limit is None:
@@ -994,7 +1046,7 @@ def solve_feed(
             if covers(control, path):
                 selected_hits[control.id] += 1
 
-    return Run(
+    run = Run(
         feed=feed,
         graph=instance.graph,
         paths=instance.paths,
@@ -1019,3 +1071,47 @@ def solve_feed(
         solver_costs=instance.solver_costs,
         real_count=instance.real_count,
     )
+
+    if uncertainty is not None:
+        if metric != "risk":
+            raise ValueError("--uncertainty requires --metric risk")
+        if not (0 < uncertainty < 1):
+            raise ValueError("uncertainty must be between 0 and 1")
+        worst_feed = _perturb_feed(feed, uncertainty, direction="worst")
+        fav_feed = _perturb_feed(feed, uncertainty, direction="favorable")
+        worst_run = solve_feed(
+            worst_feed,
+            starts,
+            targets,
+            max_paths=max_paths,
+            max_depth=max_depth,
+            budget_nodes=budget_nodes,
+            time_limit=time_limit,
+            exclude=exclude,
+            require=require,
+            metric=metric,
+            uncertainty=None,
+        )
+        fav_run = solve_feed(
+            fav_feed,
+            starts,
+            targets,
+            max_paths=max_paths,
+            max_depth=max_depth,
+            budget_nodes=budget_nodes,
+            time_limit=time_limit,
+            exclude=exclude,
+            require=require,
+            metric=metric,
+            uncertainty=None,
+        )
+        # Evaluate chosen plans' costs under perturbed risks for reporting.
+        # "Worst case" = recomputed plan cost under worse risk inputs.
+        run.uncertainty = uncertainty
+        run.worst_case_cost = worst_run.total_cost
+        run.favorable_cost = fav_run.total_cost
+        base_sel = {c.id for c in run.selected}
+        run.plan_stable = {c.id for c in worst_run.selected} == base_sel and {
+            c.id for c in fav_run.selected
+        } == base_sel
+    return run

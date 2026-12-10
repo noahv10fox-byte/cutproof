@@ -278,7 +278,13 @@ def verify_plan(
             import base64
 
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
+        except ImportError:
+            problems.append(
+                "signature verification requires optional dependency 'cryptography' "
+                "(pip install cutproof[sign])"
+            )
+            return _finish(report, problems, warnings)
+        try:
             with open(pubkey_path, "rb") as handle:
                 key_bytes = handle.read()
             if len(key_bytes) == 32:

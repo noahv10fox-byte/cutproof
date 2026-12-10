@@ -252,7 +252,10 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
         )
     else:
         kind = "expected-loss cut" if run.metric == "risk" else "minimum-cost cut"
-    lines = [
+    lines = []
+    if incomplete:
+        lines.append("WARNING: scope incomplete (enumeration capped, depth-limited or timed out)")
+    lines += [
         f"CUTPROOF — {kind}",
         "=" * 78,
     ]
@@ -306,6 +309,24 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
             for path, risk in run.accepted:
                 lines.append(f"  {_exact(risk):>10}  {_path_text(path)}")
             lines.append(f"  {'total':>10}  {_exact(run.accepted_cost)}")
+
+    if run.uncertainty is not None:
+        lines.append("")
+        lines.append(f"Uncertainty (±{int(run.uncertainty * 100)}%)")
+        lines.append("-" * 78)
+        lines.append(f"  plan cost       : {_exact(run.total_cost)}")
+        if run.worst_case_cost is not None:
+            delta = run.worst_case_cost - run.total_cost
+            pct = 0.0
+            if run.total_cost:
+                pct = float(delta / run.total_cost * 100)
+            lines.append(f"  worst case      : {_exact(run.worst_case_cost)}  ({pct:+.1f}%)")
+        if run.favorable_cost is not None:
+            lines.append(f"  favorable       : {_exact(run.favorable_cost)}")
+        if run.plan_stable is False:
+            lines.append(f"  plan inestable ante ±{int(run.uncertainty * 100)} %")
+        elif run.plan_stable is True:
+            lines.append(f"  plan estable ante ±{int(run.uncertainty * 100)} %")
 
     lines.append("")
     lines.append("Certificate")
@@ -479,6 +500,23 @@ def plan_payload(run: Run) -> dict:
         ],
         "blind_spots_total": len(run.blind),
     }
+    if run.uncertainty is not None:
+        payload["uncertainty"] = {
+            "level": run.uncertainty,
+            "plan_cost": _exact(run.total_cost),
+            "worst_case_cost": _exact(run.worst_case_cost)
+            if run.worst_case_cost is not None
+            else None,
+            "favorable_cost": _exact(run.favorable_cost)
+            if run.favorable_cost is not None
+            else None,
+            "worst_case_delta_pct": (
+                round(float((run.worst_case_cost - run.total_cost) / run.total_cost * 100), 2)
+                if run.total_cost and run.worst_case_cost is not None
+                else None
+            ),
+            "plan_stable": run.plan_stable,
+        }
     payload["plan_sha256"] = document_hash(payload)
     return payload
 
