@@ -61,7 +61,7 @@ def build_instance(
     max_paths: int = 2000,
     max_depth: int = 12,
     budget_nodes: int = 200_000,
-    time_limit: float = 10.0,
+    time_limit: float | None = 10.0,
     deadline: float | None = None,
     exclude: Sequence[str] = (),
     require: Sequence[str] = (),
@@ -69,7 +69,7 @@ def build_instance(
 ) -> CutInstance:
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}")
-    if time_limit <= 0:
+    if time_limit is not None and time_limit <= 0:
         raise ValueError("time_limit must be > 0")
 
     start_list = sorted(dict.fromkeys(starts if starts is not None else default_starts(feed)))
@@ -100,6 +100,8 @@ def build_instance(
     remaining = None
     if deadline is not None:
         remaining = max(0.001, deadline - time.monotonic())
+    elif time_limit is not None:
+        remaining = time_limit
     pathset = enumerate_paths(
         graph,
         start_list,
@@ -211,7 +213,7 @@ def build_instance(
         "max_paths": max_paths,
         "max_depth": max_depth,
         "budget_nodes": budget_nodes,
-        "time_limit": time_limit,
+        "time_limit": time_limit if time_limit is not None else None,
         "exclude": sorted(excluded),
         "require": sorted(required_ids),
         "metric": metric,

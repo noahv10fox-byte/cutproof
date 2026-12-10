@@ -143,7 +143,11 @@ def verify_plan(
         settings.get("budget_nodes"), budget_nodes, "budget_nodes", problems
     )
     time_limit = settings.get("time_limit", 10.0)
-    if not isinstance(time_limit, (int, float)) or isinstance(time_limit, bool) or time_limit <= 0:
+    if time_limit is None:
+        pass
+    elif (
+        not isinstance(time_limit, (int, float)) or isinstance(time_limit, bool) or time_limit <= 0
+    ):
         problems.append("settings.time_limit must be a positive number")
         time_limit = 10.0
     exclude = _id_list(settings.get("exclude", []), "exclude", problems)
@@ -157,7 +161,7 @@ def verify_plan(
             max_paths=max_paths,
             max_depth=max_depth,
             budget_nodes=budget_nodes,
-            time_limit=float(time_limit),
+            time_limit=(None if time_limit is None else float(time_limit)),
             exclude=exclude,
             require=require,
             metric=metric,
@@ -264,7 +268,7 @@ def verify_plan(
                 problems,
                 warnings,
                 budget_nodes=budget_nodes,
-                time_limit=float(time_limit),
+                time_limit=(10**9 if time_limit is None else float(time_limit)),
                 allow_unconfirmed=allow_unconfirmed,
             )
 

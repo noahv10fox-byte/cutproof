@@ -867,13 +867,16 @@ def solve_feed(
     max_paths: int = 2000,
     max_depth: int = 12,
     budget_nodes: int = 200_000,
-    time_limit: float = 10.0,
+    time_limit: float | None = 10.0,
     exclude: Sequence[str] = (),
     require: Sequence[str] = (),
     metric: str = "cost",
 ) -> Run:
     started = time.monotonic()
-    deadline = started + time_limit
+    if time_limit is None:
+        deadline = None
+    else:
+        deadline = started + time_limit
     instance = build_instance(
         feed,
         starts,
@@ -927,7 +930,10 @@ def solve_feed(
             real_count=instance.real_count,
         )
 
-    remaining = max(0.001, deadline - time.monotonic())
+    if deadline is None:
+        remaining = float(10**9)
+    else:
+        remaining = max(0.001, deadline - time.monotonic())
     result = solve_instance(
         instance.solver_ids,
         instance.solver_costs,
