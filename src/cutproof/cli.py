@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import stat
@@ -66,6 +67,11 @@ def build_parser() -> argparse.ArgumentParser:
     solve.add_argument("--budget-nodes", type=int, default=200_000)
     solve.add_argument("--time-limit", type=float, default=10.0)
     solve.add_argument(
+        "--exhaustive",
+        action="store_true",
+        help="Enumerate up to the hard path cap without a time limit",
+    )
+    solve.add_argument(
         "--metric",
         choices=("cost", "risk"),
         default="cost",
@@ -78,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the control that covers each path",
     )
     solve.add_argument("-o", "--output", metavar="FILE", help="Write the plan JSON to FILE")
+    solve.add_argument(
+        "--sign-key",
+        metavar="FILE",
+        help="Sign the plan with this ed25519 private key (PEM or raw 32 bytes)",
+    )
     solve.add_argument(
         "--allow-residual",
         action="store_true",
@@ -92,6 +103,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-unconfirmed",
         action="store_true",
         help="Do not fail when optimality cannot be re-confirmed within the budget",
+    )
+    verify.add_argument(
+        "--no-budget",
+        action="store_true",
+        help="Remove the node budget from independent verification",
+    )
+    verify.add_argument(
+        "--pubkey",
+        metavar="FILE",
+        help="Optional ed25519 public key to verify a signed plan",
     )
 
     controls = sub.add_parser("controls", help="List controls and what they remove")
@@ -214,19 +235,45 @@ def _cmd_solve(args: argparse.Namespace) -> int:
 
     feed = load_feed(args.feed)
     starts, targets = _resolve_scope(feed, args)
+    max_paths = args.max_paths
+    time_limit = args.time_limit
+    if getattr(args, "exhaustive", False):
+        from .paths import MAX_PATHS_LIMIT
+
+        max_paths = MAX_PATHS_LIMIT
+        time_limit = None
     run = solve_feed(
         feed,
         starts,
         targets,
-        max_paths=args.max_paths,
+        max_paths=max_paths,
         max_depth=args.max_depth,
         budget_nodes=args.budget_nodes,
-        time_limit=args.time_limit,
+        time_limit=time_limit,
         exclude=args.exclude,
         require=args.require,
         metric=args.metric,
     )
     payload = plan_payload(run)
+
+    sign_key = getattr(args, "sign_key", None)
+    if sign_key:
+        import base64
+
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        with open(sign_key, "rb") as handle:
+            key_bytes = handle.read()
+        if len(key_bytes) == 32:
+            private_key = Ed25519PrivateKey.from_private_bytes(key_bytes)
+        else:
+            from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+            private_key = load_pem_private_key(key_bytes, password=None)
+        # Sign the plan hash (the plan hash covers the body without plan_sha256/signature).
+        message = payload["plan_sha256"].encode("ascii")
+        signature = private_key.sign(message)
+        payload["signature"] = base64.b64encode(signature).decode()
 
     if args.output:
         Path(args.output).write_text(
@@ -270,7 +317,14 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         print(f"cutproof: [PLAN_JSON] {exc}", file=sys.stderr)
         return 2
 
-    report = verify_plan(feed, plan, allow_unconfirmed=args.allow_unconfirmed)
+    budget = None if args.no_budget else 200_000
+    report = verify_plan(
+        feed,
+        plan,
+        allow_unconfirmed=args.allow_unconfirmed,
+        budget_nodes=budget,
+        pubkey_path=getattr(args, "pubkey", None),
+    )
     if args.json:
         json.dump(verify_payload(report, args.plan), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")

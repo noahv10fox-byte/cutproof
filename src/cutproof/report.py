@@ -255,6 +255,10 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
     lines = [
         f"CUTPROOF — {kind}",
         "=" * 78,
+    ]
+    if run.metric == "risk":
+        lines.append("WARNING     : risk inputs are estimates; see RISK.md")
+    lines += [
         f"feed        : {run.feed.path}",
         (
             f"paths       : {len(run.paths.paths)} total, {len(closable)} cuttable, "
@@ -510,8 +514,11 @@ def verify_payload(report: VerifyReport, plan_path: str) -> dict:
 
 
 def render_verify(report: VerifyReport, plan_path: str) -> str:
+    signed = not any("sin firma" in w.lower() for w in report.warnings)
+    first = "signed: ed25519" if signed else "sin firma: solo integridad"
     lines = [
         "CUTPROOF — plan verification",
+        first,
         "=" * 78,
         f"plan        : {plan_path}",
         (f"paths       : {report.checked_paths} checked, {len(report.residual)} residual"),

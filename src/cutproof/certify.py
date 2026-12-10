@@ -60,7 +60,14 @@ class VerifyReport:
     recomputed_optimum: Fraction | None = None
 
 
-def verify_plan(feed: Feed, plan: Any, *, allow_unconfirmed: bool = False) -> VerifyReport:
+def verify_plan(
+    feed: Feed,
+    plan: Any,
+    *,
+    allow_unconfirmed: bool = False,
+    budget_nodes: int | None = None,
+    pubkey_path: str | None = None,
+) -> VerifyReport:
     problems: list[str] = []
     warnings: list[str] = []
     report = VerifyReport(
@@ -95,6 +102,7 @@ def verify_plan(feed: Feed, plan: Any, *, allow_unconfirmed: bool = False) -> Ve
     claimed_plan_hash = plan.get("plan_sha256")
     without_hash = copy.deepcopy(plan)
     without_hash.pop("plan_sha256", None)
+    without_hash.pop("signature", None)
     expected_plan_hash = document_hash(without_hash)
     report.plan_hash_match = isinstance(claimed_plan_hash, str) and (
         claimed_plan_hash == expected_plan_hash
@@ -129,7 +137,11 @@ def verify_plan(feed: Feed, plan: Any, *, allow_unconfirmed: bool = False) -> Ve
 
     max_paths = _positive_int(settings.get("max_paths"), 2000, "max_paths", problems)
     max_depth = _positive_int(settings.get("max_depth"), 12, "max_depth", problems)
-    budget_nodes = _positive_int(settings.get("budget_nodes"), 200_000, "budget_nodes", problems)
+    if budget_nodes is None:
+        budget_nodes = 10_000_000
+    budget_nodes = _positive_int(
+        settings.get("budget_nodes"), budget_nodes, "budget_nodes", problems
+    )
     time_limit = settings.get("time_limit", 10.0)
     if not isinstance(time_limit, (int, float)) or isinstance(time_limit, bool) or time_limit <= 0:
         problems.append("settings.time_limit must be a positive number")
@@ -255,6 +267,42 @@ def verify_plan(feed: Feed, plan: Any, *, allow_unconfirmed: bool = False) -> Ve
                 time_limit=float(time_limit),
                 allow_unconfirmed=allow_unconfirmed,
             )
+
+    # --- signature (optional) ---------------------------------------------
+    if pubkey_path:
+        try:
+            import base64
+
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+            with open(pubkey_path, "rb") as handle:
+                key_bytes = handle.read()
+            if len(key_bytes) == 32:
+                pubkey = Ed25519PublicKey.from_public_bytes(key_bytes)
+            else:
+                # Try PEM.
+                from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+                pubkey = load_pem_public_key(key_bytes)
+            sig_b64 = plan.get("signature") if isinstance(plan, dict) else None
+            if not isinstance(sig_b64, str):
+                problems.append("plan has no signature but --pubkey was given")
+            else:
+                claimed_plan_hash = plan.get("plan_sha256")
+                if not isinstance(claimed_plan_hash, str):
+                    problems.append("plan has no plan_sha256 to verify signature")
+                else:
+                    try:
+                        pubkey.verify(
+                            base64.b64decode(sig_b64),
+                            claimed_plan_hash.encode("ascii"),
+                        )
+                    except Exception:  # noqa: BLE001
+                        problems.append("ed25519 signature does not verify")
+        except (ValueError, OSError) as exc:
+            problems.append(f"cannot load public key: {exc}")
+    else:
+        warnings.insert(0, "sin firma: solo integridad")
 
     return _finish(report, problems, warnings)
 
