@@ -307,7 +307,13 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
             lines.append("  none")
         else:
             for path, risk in run.accepted:
-                lines.append(f"  {_exact(risk):>10}  {_path_text(path)}")
+                line = f"  {_exact(risk):>10}  {_path_text(path)}"
+                if run.uncertainty is not None:
+                    u = Fraction(str(run.uncertainty))
+                    lo = risk * (Fraction(1) - u)
+                    hi = risk * (Fraction(1) + u)
+                    line += f"   (IC ±{int(run.uncertainty * 100)}%: [{_exact(lo)}, {_exact(hi)}])"
+                lines.append(line)
             lines.append(f"  {'total':>10}  {_exact(run.accepted_cost)}")
 
     if run.uncertainty is not None:
