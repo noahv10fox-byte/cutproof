@@ -82,6 +82,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Recompute plan with ±U risk perturbation (e.g. 0.10 or 0.25). Requires --metric risk.",
     )
+    solve.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for the Monte Carlo risk interval (default 42).",
+    )
+    solve.add_argument(
+        "--samples",
+        type=int,
+        default=10000,
+        help="Monte Carlo sample count for the risk interval (default 10000).",
+    )
     solve.add_argument("--json", action="store_true", help="Print the plan as JSON")
     solve.add_argument(
         "--witness",
@@ -259,6 +271,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         require=args.require,
         metric=args.metric,
         uncertainty=args.uncertainty,
+        seed=args.seed,
+        samples=args.samples,
     )
     payload = plan_payload(run)
 
@@ -350,6 +364,14 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         sys.stdout.write("\n")
     else:
         sys.stdout.write(render_verify(report, args.plan))
+    pubkey = getattr(args, "pubkey", None)
+    if pubkey:
+        if report.signature_state == "missing":
+            return 2
+        if report.signature_state == "invalid":
+            return 3
+        if report.signature_state == "ok":
+            return 0 if report.ok else 1
     return 0 if report.ok else 1
 
 

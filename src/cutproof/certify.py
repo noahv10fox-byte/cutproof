@@ -58,6 +58,7 @@ class VerifyReport:
     problems: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     recomputed_optimum: Fraction | None = None
+    signature_state: str = "unsigned"  # unsigned | ok | invalid | missing
 
 
 def verify_plan(
@@ -300,22 +301,27 @@ def verify_plan(
             sig_b64 = plan.get("signature") if isinstance(plan, dict) else None
             if not isinstance(sig_b64, str):
                 problems.append("plan has no signature but --pubkey was given")
+                report.signature_state = "missing"
             else:
                 claimed_plan_hash = plan.get("plan_sha256")
                 if not isinstance(claimed_plan_hash, str):
                     problems.append("plan has no plan_sha256 to verify signature")
+                    report.signature_state = "invalid"
                 else:
                     try:
                         pubkey.verify(
                             base64.b64decode(sig_b64),
                             claimed_plan_hash.encode("ascii"),
                         )
+                        report.signature_state = "ok"
                     except Exception:  # noqa: BLE001
                         problems.append("ed25519 signature does not verify")
+                        report.signature_state = "invalid"
         except (ValueError, OSError) as exc:
             problems.append(f"cannot load public key: {exc}")
     else:
         warnings.insert(0, "sin firma: solo integridad")
+        report.signature_state = "unsigned"
 
     return _finish(report, problems, warnings)
 

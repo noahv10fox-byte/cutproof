@@ -326,9 +326,14 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
             pct = 0.0
             if run.total_cost:
                 pct = float(delta / run.total_cost * 100)
-            lines.append(f"  worst case      : {_exact(run.worst_case_cost)}  ({pct:+.1f}%)")
+            lines.append(f"  worst case (±)  : {_exact(run.worst_case_cost)}  ({pct:+.1f}%)")
         if run.favorable_cost is not None:
-            lines.append(f"  favorable       : {_exact(run.favorable_cost)}")
+            lines.append(f"  favorable (±)   : {_exact(run.favorable_cost)}")
+        if run.mc_samples:
+            lines.append(f"  Monte Carlo     : n={run.mc_samples}, seed={run.mc_seed}")
+            lines.append(
+                f"  p5  / p50 / p95: {run.mc_p5:.2f} / {run.mc_p50:.2f} / {run.mc_p95:.2f}"
+            )
         if run.plan_stable is False:
             lines.append(f"  plan inestable ante ±{int(run.uncertainty * 100)} %")
         elif run.plan_stable is True:
@@ -554,6 +559,7 @@ def verify_payload(report: VerifyReport, plan_path: str) -> dict:
         "residual": path_rows(report.residual),
         "problems": report.problems,
         "warnings": report.warnings,
+        "signature_state": report.signature_state,
     }
 
 

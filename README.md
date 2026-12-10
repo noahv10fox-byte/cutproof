@@ -3,6 +3,7 @@
 **The cheapest set of changes that closes every attack path in the enumerated scope. With a proof.**
 
 [![CI](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml)
+![Coverage](https://img.shields.io/badge/coverage-85%25-yellow)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -542,3 +543,24 @@ See [AGENTS.md](AGENTS.md) for the short command list, [SECURITY.md](SECURITY.md
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Risk interval (Monte Carlo) / Intervalo de riesgo (Monte Carlo)
+
+The risk interval runs 10,000 samples per accepted finding. Probability is drawn
+from a truncated normal around the feed value; impact from a uniform band around
+the feed value. The report gives p5, p50 and p95 of total cost. The default
+seed is 42; use `--seed` for a different draw and `--samples` to change the count.
+Two runs with the same seed print the same numbers.
+
+El intervalo de riesgo ejecuta 10.000 muestras por hallazgo aceptado. La
+probabilidad se toma de una normal truncada alrededor del valor del feed; el
+impacto, de una banda uniforme. El informe da p5, p50 y p95 del coste total.
+La semilla por defecto es 42; use `--seed` y `--samples`.
+
+## Limits / Límites
+
+- The cut is optimal only over the enumerated paths. A capped, depth-limited or
+  timed-out enumeration is a best cut, never a global minimum.
+- Risk inputs are estimates; the interval reflects input uncertainty, not model
+  error. Blind (uncuttable) paths are reported, never silently accepted.
+- Verification confirms integrity, not authenticity, unless `--pubkey` is given.

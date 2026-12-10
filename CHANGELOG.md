@@ -2,6 +2,22 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.3.0
+
+### Added
+
+- Monte Carlo risk interval: 10,000 samples per finding (truncated normal for
+  probability, uniform for impact), reporting p5 / p50 / p95 of total cost.
+  Fixed default seed (42) with `--seed` and `--samples` options; reproducible.
+- `verify --pubkey` exit codes: 0 if valid, 2 if unsigned, 3 if signature
+  mismatch.
+- Coverage floor published in README (85 %) and enforced in CI.
+- Hypothesis property tests for planner invariants.
+
+### Changed
+
+- Risk interval upgraded from symmetric ±N% sensitivity to Monte Carlo.
+
 ## 0.2.0
 
 ### Added

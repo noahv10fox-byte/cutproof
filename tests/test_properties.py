@@ -191,3 +191,58 @@ def test_300_random_small_feeds_match_brute_force(data):
             best = total
     assert best is not None
     assert run.total_cost == best
+
+
+@settings(max_examples=500, deadline=None)
+@given(data=st.data())
+def test_planner_invariants_never_break(data):
+    path_count = data.draw(st.integers(min_value=1, max_value=8))
+    control_count = data.draw(st.integers(min_value=1, max_value=7))
+    coverage = [0] * control_count
+    for path in range(path_count):
+        for control in range(control_count):
+            if data.draw(st.booleans()):
+                coverage[control] |= 1 << path
+    for path in range(path_count):
+        if not any(coverage[control] >> path & 1 for control in range(control_count)):
+            control = data.draw(st.integers(min_value=0, max_value=control_count - 1))
+            coverage[control] |= 1 << path
+    costs = [data.draw(st.integers(min_value=0, max_value=6)) for _ in range(control_count)]
+    requirements = []
+    for control in range(control_count):
+        deps = []
+        for dependency in range(control):
+            if data.draw(st.booleans()):
+                deps.append(dependency)
+        requirements.append(deps)
+
+    ids = [f"c{index:02d}" for index in range(control_count)]
+    result = solve_instance(ids, costs, coverage, path_count, requirements=requirements)
+
+    # Chosen indices are unique (no double use of a step).
+    assert len(result.chosen) == len(set(result.chosen))
+
+    # Dependency closure: a chosen step implies its dependencies.
+    chosen_set = set(result.chosen)
+    for control in result.chosen:
+        for dependency in requirements[control]:
+            assert dependency in chosen_set, "step used without allowed dependency"
+
+    # Every path is closed by at least one chosen step (no uncovered target).
+    if result.status == "optimal":
+        covered = 0
+        for control in result.chosen:
+            covered |= coverage[control]
+        assert covered == (1 << path_count) - 1
+
+    # Plan cost never below the minimum of its steps.
+    if result.chosen:
+        min_step = min(costs[c] for c in result.chosen)
+        assert result.total_cost >= min_step
+
+    # Cost never below lower bound.
+    assert result.lower_bound <= result.total_cost
+
+    # No path counted twice in coverage accounting: union size equals path_count.
+    if result.chosen:
+        assert bin(covered).count("1") == path_count

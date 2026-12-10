@@ -142,3 +142,32 @@ def test_uncertainty_stable_plan():
     text = render_solve(run)
     assert "plan estable" in text
     assert run.plan_stable is True
+
+
+def test_mc_reproducible_same_seed():
+    feed = parse_feed(
+        {
+            "accounts": [{"id": "u1", "name": "u1"}],
+            "hosts": [{"id": "h1", "name": "H1"}],
+            "groups": [],
+            "shares": [
+                {
+                    "id": "s1",
+                    "path": "H1/s1",
+                    "host": "h1",
+                    "allowed_accounts": ["u1"],
+                    "sensitive": True,
+                }
+            ],
+            "controls": [
+                {"id": "c-disable", "type": "disable_account", "account": "u1", "cost": 40}
+            ],
+            "risk": {"start_probability": {"u1": 0.35}, "impact": {"s1": 100}},
+        },
+        "t",
+    )
+    r1 = solve_feed(feed, metric="risk", uncertainty=0.10, seed=7)
+    r2 = solve_feed(feed, metric="risk", uncertainty=0.10, seed=7)
+    assert r1.mc_p5 == r2.mc_p5
+    assert r1.mc_p50 == r2.mc_p50
+    assert r1.mc_p95 == r2.mc_p95

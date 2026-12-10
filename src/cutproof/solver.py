@@ -26,6 +26,7 @@ cost, the incumbent is proven optimal.
 from __future__ import annotations
 
 import copy
+import random
 import time
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -833,6 +834,11 @@ class Run:
     worst_case_cost: Fraction | None = None
     favorable_cost: Fraction | None = None
     plan_stable: bool | None = None
+    mc_seed: int | None = None
+    mc_samples: int = 0
+    mc_p5: float | None = None
+    mc_p50: float | None = None
+    mc_p95: float | None = None
 
     @property
     def required_cost(self) -> int:
@@ -923,6 +929,8 @@ def solve_feed(
     require: Sequence[str] = (),
     metric: str = "cost",
     uncertainty: float | None = None,
+    seed: int = 42,
+    samples: int = 10000,
 ) -> Run:
     started = time.monotonic()
     if time_limit is None:
@@ -1114,4 +1122,37 @@ def solve_feed(
         run.plan_stable = {c.id for c in worst_run.selected} == base_sel and {
             c.id for c in fav_run.selected
         } == base_sel
+
+    if uncertainty is not None and metric == "risk" and run.accepted:
+        rng = random.Random(seed)
+        u = uncertainty
+        path_bases = []
+        for path, risk in run.accepted:
+            impact = float(feed.risk.impact[path.nodes[-1]]) if feed.risk is not None else 0.0
+            prob = float(risk) / impact if impact else 0.0
+            path_bases.append((prob, impact))
+        control_cost = float(run.total_cost - run.accepted_cost)
+        totals = []
+        for _ in range(samples):
+            s_risk = 0.0
+            for prob, impact in path_bases:
+                while True:
+                    pp = rng.gauss(prob, max(prob * u, 1e-12))
+                    if 0.0 <= pp <= 1.0:
+                        break
+                lo = impact * (1 - u)
+                hi = impact * (1 + u)
+                ii = rng.uniform(lo, hi)
+                s_risk += pp * ii
+            totals.append(control_cost + s_risk)
+        totals.sort()
+        n = len(totals)
+        run.mc_seed = seed
+        run.mc_samples = n
+        run.mc_p5 = totals[int(0.05 * (n - 1))]
+        run.mc_p50 = totals[int(0.50 * (n - 1))]
+        run.mc_p95 = totals[int(0.95 * (n - 1))]
+    elif uncertainty is not None:
+        run.mc_seed = seed
+        run.mc_samples = 0
     return run
