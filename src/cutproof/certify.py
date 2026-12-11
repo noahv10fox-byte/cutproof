@@ -28,6 +28,7 @@ from .models import Control
 from .paths import Path
 
 PLAN_SCHEMA = 2
+OUTPUT_SCHEMA_VERSION = "1.0"
 
 
 def _popcount(value: int) -> int:
@@ -88,7 +89,7 @@ def verify_plan(
 
     # --- integrity: schema, feed hash, plan hash -------------------------
     schema = plan.get("schema_version")
-    report.schema_match = schema == PLAN_SCHEMA and plan.get("format") == PLAN_SCHEMA
+    report.schema_match = schema == OUTPUT_SCHEMA_VERSION and plan.get("format") == PLAN_SCHEMA
     if not report.schema_match:
         problems.append(f"plan must carry schema_version {PLAN_SCHEMA} and format {PLAN_SCHEMA}")
 

@@ -90,6 +90,6 @@ def test_format_json_schema():
         r = _run(["solve", feed, "--format", "json"])
         assert r.returncode in (0, 1)
         data = json.loads(r.stdout)
-        assert data["schema_version"] == 2
+        assert data["schema_version"] == "1.0"
         assert "plan_sha256" in data
         assert "feed_sha256" in data

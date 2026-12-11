@@ -24,3 +24,6 @@ def test_action_yml_is_valid_and_has_required_fields():
     assert "cutproof" in all_text
     assert "sarif" in all_text
     assert any("upload-sarif" in str(s).lower() for s in steps)
+    # installs from release wheel (not local checkout)
+    assert "releases/download" in all_text
+    assert "version" in inputs

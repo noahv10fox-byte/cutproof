@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .certify import verify_plan
+from .certify import OUTPUT_SCHEMA_VERSION, verify_plan
 from .controls import build_control_index
 from .feed import (
     Feed,
@@ -601,6 +601,7 @@ def _inventory_diff(old_path: str, new_path: str, old_data: dict, new_data: dict
         cost_delta = None
 
     payload = {
+        "schema_version": OUTPUT_SCHEMA_VERSION,
         "old": old_path,
         "new": new_path,
         "controls_added": added,
@@ -764,6 +765,7 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         "resolved": by_type(resolved_rows),
     }
     payload: dict[str, object] = {
+        "schema_version": OUTPUT_SCHEMA_VERSION,
         "new": new_rows,
         "resolved": resolved_rows,
         "changed": changed,

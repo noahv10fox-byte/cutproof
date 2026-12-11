@@ -83,4 +83,7 @@ def test_large_inventory_solves_under_30s(tmp_path, capsys):
     )
     elapsed = time.perf_counter() - start
     assert code in (0, 1)
-    assert elapsed < 30.0, f"solve took {elapsed:.2f}s"
+    import os
+
+    limit = float(os.environ.get("CUTPROOF_PERF_LIMIT", "30.0"))
+    assert elapsed < limit, f"solve took {elapsed:.2f}s (limit {limit}s)"

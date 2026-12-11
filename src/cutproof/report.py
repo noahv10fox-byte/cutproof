@@ -5,7 +5,7 @@ from __future__ import annotations
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
-from .certify import PLAN_SCHEMA, VerifyReport
+from .certify import OUTPUT_SCHEMA_VERSION, PLAN_SCHEMA, VerifyReport
 from .controls import ControlIndex
 from .feed import Feed, canonical_hash
 from .fingerprint import document_hash
@@ -466,7 +466,7 @@ def plan_payload(run: Run) -> dict:
     payload: dict = {
         "tool": "cutproof",
         "format": PLAN_SCHEMA,
-        "schema_version": PLAN_SCHEMA,
+        "schema_version": OUTPUT_SCHEMA_VERSION,
         "fingerprint": run.fingerprint,
         "feed_sha256": canonical_hash(run.feed.data),
         "settings": run.settings,

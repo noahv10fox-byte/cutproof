@@ -4,6 +4,9 @@ cutproof ships a composite action (`action.yml`) that installs cutproof, runs
 `solve` on an inventory, and uploads the resulting SARIF to GitHub code
 scanning.
 
+The action installs cutproof from the wheel of a GitHub release. It does not
+need a checkout of the cutproof repository.
+
 ## Workflow example
 
 ```yaml
@@ -23,31 +26,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run cutproof
-        uses: noahv10fox-byte/cutproof@v0.11.0
+        uses: noahv10fox-byte/cutproof@v0.12.0
         with:
-          feed: examples/inventory.json
+          feed: inventory.json
+          version: "0.12.0"
 ```
 
 ## Inputs
 
 - `feed` (required): path to the cutproof feed JSON. Default
   `examples/inventory.json`.
+- `version` (optional): cutproof version to install. Default `latest` (the
+  latest GitHub release).
 - `fail-on-regression` (optional): fail the step if a regression is found.
   Default `false`.
 
 ## What it does
 
 1. Sets up Python 3.11.
-2. Installs cutproof (`pip install .`).
-3. Runs `cutproof solve <feed> --format sarif -o cutproof.sarif`.
-4. Uploads `cutproof.sarif` to GitHub code scanning via
+2. Resolves the version (or uses `latest`).
+3. Installs the wheel from the matching GitHub release.
+4. Runs `cutproof solve <feed> --format sarif -o cutproof.sarif`.
+5. Uploads `cutproof.sarif` to GitHub code scanning via
    `github/codeql-action/upload-sarif`.
 
 The SARIF contains one result per blind path, one per accepted-risk path, and
 one when path enumeration was incomplete.
-```
-
-Save as docs/action.md. Ensure it is linked? The user didn't explicitly require linking from README, but nice. The task says "más un ejemplo en docs/action.md con el workflow completo." Done. Could link from README for discoverability; not required. I'll leave as is to avoid scope creep, but maybe add a line in README like limits. The user didn't ask. Keep minimal.
-
-Now version bump to 0.11.0.<|end|><|start|> assistant to=str_replace<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="path">
-cutproof/pyproject.toml

@@ -5,6 +5,10 @@ inputs:
     description: "Path to the cutproof feed JSON"
     required: true
     default: "examples/inventory.json"
+  version:
+    description: "cutproof version to install (default: latest release)"
+    required: false
+    default: "latest"
   fail-on-regression:
     description: "Fail the step if a regression is found (requires a baseline plan)"
     required: false
@@ -16,9 +20,18 @@ runs:
       uses: actions/setup-python@v5
       with:
         python-version: "3.11"
+    - name: Resolve version
+      id: resolve
+      shell: bash
+      run: |
+        V="${{ inputs.version }}"
+        if [ "$V" = "latest" ]; then
+          V=$(python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('https://api.github.com/repos/noahv10fox-byte/cutproof/releases/latest'))['tag_name'].lstrip('v'))")
+        fi
+        echo "version=$V" >> "$GITHUB_OUTPUT"
     - name: Install cutproof
       shell: bash
-      run: pip install .
+      run: pip install "https://github.com/noahv10fox-byte/cutproof/releases/download/v${{ steps.resolve.outputs.version }}/cutproof-${{ steps.resolve.outputs.version }}-py3-none-any.whl"
     - name: Solve
       shell: bash
       run: cutproof solve "${{ inputs.feed }}" --format sarif -o cutproof.sarif

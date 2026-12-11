@@ -24,7 +24,7 @@ def _resign(payload):
 
 def test_plan_carries_schema_feed_and_plan_hashes(example_feed):
     payload = _payload(example_feed)
-    assert payload["schema_version"] == 2
+    assert payload["schema_version"] == "1.0"
     assert len(payload["feed_sha256"]) == 64
     assert len(payload["plan_sha256"]) == 64
     assert verify_plan(example_feed, payload).ok is True

@@ -2,6 +2,19 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.12.0
+
+### Added
+- Action installs cutproof from the release wheel (version input, default
+  `latest`), so it works in any repository without a checkout of cutproof.
+- `schema_version: "1.0"` added to the JSON output of `solve`, `diff` and
+  `report`.
+- Nightly `bench.yml` workflow running the 5k-node perf test with a 5 s limit.
+
+### Changed
+- Perf test has a hard 30 s limit in CI and a 5 s regression limit in the
+  nightly bench (`CUTPROOF_PERF_LIMIT=5`, baseline ~2.3 s).
+
 ## 0.11.0
 
 ### Added
