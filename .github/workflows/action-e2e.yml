@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Run published cutproof action
         # examples/realistic-network.json keeps two blind paths that no control
         # can cut. fail-on: never keeps the step at 0 and lets the action upload
