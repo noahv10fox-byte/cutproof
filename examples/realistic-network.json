@@ -1,0 +1,229 @@
+{
+  "_comment": "Fictional but realistic mid-size network. Two entry points (web portal and VPN), a backup service account, a domain controller and two sensitive shares. The helpdesk group link to the HR share has no control, so that path has no solution. The finance share has a solution.",
+  "accounts": [
+    {
+      "id": "web-svc",
+      "name": "Web Portal Service",
+      "type": "service_account"
+    },
+    {
+      "id": "vpn-user",
+      "name": "Remote VPN User",
+      "type": "domain_user"
+    },
+    {
+      "id": "backup-svc",
+      "name": "Backup Service",
+      "type": "service_account"
+    },
+    {
+      "id": "helpdesk",
+      "name": "Helpdesk Operator",
+      "type": "domain_user"
+    },
+    {
+      "id": "svc-legacy",
+      "name": "Legacy Sync Service",
+      "type": "service_account"
+    }
+  ],
+  "groups": [
+    {
+      "id": "helpdesk-admins",
+      "name": "Helpdesk Admins",
+      "members": [
+        "helpdesk",
+        "svc-legacy"
+      ]
+    },
+    {
+      "id": "server-admins",
+      "name": "Server Admins",
+      "members": [
+        "backup-svc"
+      ]
+    }
+  ],
+  "hosts": [
+    {
+      "id": "web-portal",
+      "name": "WEB01",
+      "os": "Linux",
+      "reachable_accounts": [
+        "web-svc"
+      ],
+      "local_admin_accounts": [
+        "web-svc"
+      ]
+    },
+    {
+      "id": "vpn-gw",
+      "name": "VPN01",
+      "os": "Linux",
+      "reachable_accounts": [
+        "vpn-user"
+      ]
+    },
+    {
+      "id": "app-01",
+      "name": "APP01",
+      "os": "Linux",
+      "reachable_accounts": [
+        "web-svc",
+        "vpn-user",
+        "backup-svc"
+      ],
+      "local_admin_accounts": [
+        "backup-svc"
+      ]
+    },
+    {
+      "id": "file-01",
+      "name": "FILE01",
+      "os": "Windows Server",
+      "exposed_smb": true,
+      "reachable_accounts": [
+        "backup-svc",
+        "helpdesk"
+      ],
+      "local_admin_accounts": []
+    },
+    {
+      "id": "dc-01",
+      "name": "DC01",
+      "os": "Windows Server",
+      "reachable_accounts": [
+        "backup-svc"
+      ],
+      "local_admin_accounts": [
+        "backup-svc"
+      ]
+    }
+  ],
+  "shares": [
+    {
+      "id": "finance-share",
+      "name": "Finance Share",
+      "path": "\\\\FILE01\\finance",
+      "host": "file-01",
+      "permissions": "read_write",
+      "sensitive": true,
+      "sensitivity": "critical",
+      "allowed_accounts": [
+        "web-svc",
+        "vpn-user",
+        "backup-svc"
+      ],
+      "allowed_groups": [
+        "server-admins"
+      ]
+    },
+    {
+      "id": "hr-share",
+      "name": "HR Share",
+      "path": "\\\\FILE01\\hr",
+      "host": "file-01",
+      "permissions": "read",
+      "sensitive": true,
+      "allowed_accounts": [
+        "helpdesk"
+      ],
+      "allowed_groups": [
+        "helpdesk-admins"
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "c-disable-web-svc",
+      "type": "disable_account",
+      "account": "web-svc",
+      "cost": 12,
+      "note": "Disable the web service account."
+    },
+    {
+      "id": "c-disable-vpn-user",
+      "type": "disable_account",
+      "account": "vpn-user",
+      "cost": 6,
+      "note": "Disable the remote VPN user."
+    },
+    {
+      "id": "c-disable-backup-svc",
+      "type": "disable_account",
+      "account": "backup-svc",
+      "cost": 30,
+      "note": "Disable the backup service account."
+    },
+    {
+      "id": "c-disable-helpdesk",
+      "type": "disable_account",
+      "account": "helpdesk",
+      "cost": 9
+    },
+    {
+      "id": "c-revoke-web-finance",
+      "type": "remove_share_access",
+      "principal": "web-svc",
+      "share": "finance-share",
+      "cost": 5
+    },
+    {
+      "id": "c-revoke-vpn-finance",
+      "type": "remove_share_access",
+      "principal": "vpn-user",
+      "share": "finance-share",
+      "cost": 3
+    },
+    {
+      "id": "c-revoke-backup-finance",
+      "type": "remove_share_access",
+      "principal": "backup-svc",
+      "share": "finance-share",
+      "cost": 20
+    },
+    {
+      "id": "c-revoke-group-finance",
+      "type": "remove_share_access",
+      "principal": "server-admins",
+      "share": "finance-share",
+      "cost": 10
+    },
+    {
+      "id": "c-remove-backup-membership",
+      "type": "remove_membership",
+      "account": "backup-svc",
+      "group": "server-admins",
+      "cost": 4,
+      "note": "Removes only the group route. The direct account route remains."
+    },
+    {
+      "id": "c-revoke-helpdesk-hr",
+      "type": "remove_share_access",
+      "principal": "helpdesk",
+      "share": "hr-share",
+      "cost": 7
+    },
+    {
+      "id": "c-remove-helpdesk-membership",
+      "type": "remove_membership",
+      "account": "helpdesk",
+      "group": "helpdesk-admins",
+      "cost": 2
+    },
+    {
+      "id": "c-segment-file-01",
+      "type": "segment_host",
+      "host": "file-01",
+      "cost": 40,
+      "note": "Segmentation removes reach and local-admin edges, not share ACLs. It does not close these paths."
+    },
+    {
+      "id": "c-segment-dc-01",
+      "type": "segment_host",
+      "host": "dc-01",
+      "cost": 60,
+      "note": "Protects the DC, but the DC is not on these share paths."
+    }
+  ]
+}

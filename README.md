@@ -150,6 +150,27 @@ cutproof solve examples/posture.json --json > plan.json
 cutproof controls examples/posture.json
 ```
 
+### Realistic example and case study
+
+`examples/realistic-network.json` is a 14-node network: a web entry, a VPN
+entry, a backup service account, a domain controller, and two sensitive shares.
+It has cuttable paths and paths with no solution (blind spots).
+
+```bash
+# One share with a complete, proven cut (cost 32)
+cutproof solve examples/realistic-network.json --targets finance-share
+
+# All targets: a cut plus two blind paths (exit 1)
+cutproof solve examples/realistic-network.json
+
+# A single-file HTML report with no external dependencies
+cutproof solve examples/realistic-network.json --targets finance-share -o plan.json
+cutproof report plan.json --format html -o report.html
+```
+
+See [`docs/case-study.md`](docs/case-study.md) for the full problem, the exact
+output, the SARIF result and what the numbers mean.
+
 The same analysis as a library:
 
 ```python
