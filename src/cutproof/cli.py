@@ -29,6 +29,8 @@ from .report import (
     render_controls,
     render_solve,
     render_verify,
+    sarif_from_run,
+    sarif_from_verify,
     verify_payload,
 )
 
@@ -95,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Monte Carlo sample count for the risk interval (default 10000).",
     )
     solve.add_argument("--json", action="store_true", help="Print the plan as JSON")
-    solve.add_argument("--format", choices=("json", "text"), default="text", help="Output format")
+    solve.add_argument("--format", choices=("json", "text", "sarif"), default="text", help="Output format")
     solve.add_argument(
         "--witness",
         action="store_true",
@@ -117,6 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
     verify.add_argument("feed", help="posture + controls JSON")
     verify.add_argument("plan", help="plan JSON produced by solve -o")
     verify.add_argument("--json", action="store_true")
+    verify.add_argument("--format", choices=("text", "json", "sarif"), default="text")
     verify.add_argument(
         "--allow-unconfirmed",
         action="store_true",
@@ -340,7 +343,13 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-    if args.json or getattr(args, "format", "text") == "json":
+    fmt = getattr(args, "format", "text")
+    if args.json:
+        fmt = "json"
+    if fmt == "sarif":
+        json.dump(sarif_from_run(run), sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+    elif fmt == "json":
         json.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
     else:
@@ -385,7 +394,13 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         budget_nodes=budget,
         pubkey_path=getattr(args, "pubkey", None),
     )
+    fmt = getattr(args, "format", "text")
     if args.json:
+        fmt = "json"
+    if fmt == "sarif":
+        json.dump(sarif_from_verify(report, args.plan, args.feed), sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+    elif fmt == "json":
         json.dump(verify_payload(report, args.plan), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
     else:

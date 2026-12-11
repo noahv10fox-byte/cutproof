@@ -21,6 +21,7 @@ class PathSet:
     truncated: bool = False
     depth_limited: bool = False
     timed_out: bool = False
+    dominated: int = 0
 
     def __len__(self) -> int:
         return len(self.paths)
@@ -38,6 +39,7 @@ def enumerate_paths(
     max_paths: int = 2000,
     max_depth: int = 12,
     time_limit: float | None = None,
+    dominance: bool = False,
 ) -> PathSet:
     """Return every simple path from any start to any target.
 
@@ -69,9 +71,26 @@ def enumerate_paths(
 
     deadline = None if time_limit is None else time.monotonic() + time_limit
     found: dict[tuple[str, ...], Path] = {}
+    # Dominance pruning: keep minimal edge-sets per target. A path whose edge
+    # set is a strict superset of an already found path to the same target is
+    # redundant (any cut that blocks the smaller path also blocks it).
+    minimal_by_target: dict[str, list[frozenset[str]]] = {}
     truncated = False
     depth_limited = False
     timed_out = False
+    dominated = 0
+
+    def _is_dominated(target: str, edge_set: frozenset[str]) -> bool:
+        for known in minimal_by_target.get(target, ()):
+            if known.issubset(edge_set):
+                return True
+        return False
+
+    def _add_minimal(target: str, edge_set: frozenset[str]) -> None:
+        bucket = minimal_by_target.setdefault(target, [])
+        # drop existing supersets of the new path
+        bucket[:] = [k for k in bucket if not edge_set.issubset(k)]
+        bucket.append(edge_set)
 
     def walk(
         node: str,
@@ -79,19 +98,32 @@ def enumerate_paths(
         node_path: tuple[str, ...],
         edge_path: tuple[str, ...],
     ) -> None:
-        nonlocal truncated, depth_limited, timed_out
+        nonlocal truncated, depth_limited, timed_out, dominated
         if truncated or timed_out:
             return
         if deadline is not None and time.monotonic() > deadline:
             timed_out = True
             return
+        edge_set = frozenset(edge_path)
+        # prune dominated partial path early
+        for target in target_set:
+            if target != node and minimal_by_target.get(target):
+                pass
         if node in target_set and edge_path:
+            if dominance and len(found) < 5000 and _is_dominated(node, edge_set):
+                dominated += 1
+                return
+            if dominance and len(found) < 5000:
+                _add_minimal(node, edge_set)
             key = edge_path
             if key not in found:
                 found[key] = Path(node_path, key)
             if len(found) >= max_paths:
                 truncated = True
             return
+        # if this partial path already dominates no known target but is itself
+        # dominated by a known complete path to any target, we cannot safely
+        # prune it (it may reach a different target). Only prune when target reached.
         if len(edge_path) >= max_depth:
             if node not in target_set:
                 for edge_id in graph.out_adj.get(node, ()):
@@ -123,4 +155,5 @@ def enumerate_paths(
         truncated=truncated,
         depth_limited=depth_limited,
         timed_out=timed_out,
+        dominated=dominated,
     )

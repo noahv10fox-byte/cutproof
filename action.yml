@@ -1,0 +1,28 @@
+name: "cutproof"
+description: "Run cutproof attack-path analysis and upload SARIF to GitHub code scanning."
+inputs:
+  feed:
+    description: "Path to the cutproof feed JSON"
+    required: true
+    default: "examples/inventory.json"
+  fail-on-regression:
+    description: "Fail the step if a regression is found (requires a baseline plan)"
+    required: false
+    default: "false"
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Install cutproof
+      shell: bash
+      run: pip install cutproof
+    - name: Solve
+      shell: bash
+      run: cutproof solve "${{ inputs.feed }}" --format sarif -o cutproof.sarif
+    - name: Upload SARIF
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: cutproof.sarif

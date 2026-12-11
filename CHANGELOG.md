@@ -2,6 +2,16 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.7.0
+
+### Added
+- SARIF 2.1.0 output: `solve --format sarif`, `verify --format sarif` (rules per finding type, level by risk, location = inventory file).
+- `action.yml` composite action for GitHub code scanning.
+- Dominance pruning in `enumerate_paths` (`dominance=True`), opt-in.
+- Subprocess tests for missing file, malformed JSON, unknown format, invalid signing key, absent cryptography.
+
+### Changed
+- Coverage 86 % (measured). CI floor stays 85 %.
 ## 0.6.0
 
 ### Added

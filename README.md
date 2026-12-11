@@ -643,3 +643,32 @@ The bottleneck is path enumeration, not the solver. Dense graphs explode the num
 - Risk inputs are estimates; the interval reflects input uncertainty, not model
   error. Blind (uncuttable) paths are reported, never silently accepted.
 - Verification confirms integrity, not authenticity, unless `--pubkey` is given.
+
+## GitHub integration (SARIF)
+
+cutproof can emit SARIF 2.1.0 for GitHub code scanning:
+
+```bash
+cutproof solve feed.json --format sarif -o cutproof.sarif
+```
+
+The output uses schema version 2.1.0 (one rule per finding type: blind path, accepted risk, incomplete scope, verify failure/warning) and points at the inventory file.
+
+A ready-to-use composite action is provided in `action.yml`. A minimal workflow:
+
+```yaml
+name: cutproof
+on: [pull_request]
+permissions:
+  security-events: write
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: noahv10fox-byte/cutproof@v0.7.0
+        with:
+          feed: path/to/feed.json
+```
+
+The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.

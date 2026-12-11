@@ -620,3 +620,146 @@ def render_verify(report: VerifyReport, plan_path: str) -> str:
             lines.append(f"  ... and {len(report.surviving_closable) - 5} more")
 
     return "\n".join(lines) + "\n"
+
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+SARIF_VERSION = "2.1.0"
+
+
+def _sarif_level(risk: object) -> str:
+    try:
+        value = float(Fraction(str(risk)))
+    except (ValueError, TypeError, ArithmeticError):
+        return "warning"
+    if value >= 50:
+        return "error"
+    if value > 0:
+        return "warning"
+    return "note"
+
+
+def _sarif_run(*, results: list[dict], rules: list[dict], feed_uri: str) -> dict:
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": SARIF_VERSION,
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "cutproof",
+                        "informationUri": "https://github.com/noahv10fox-byte/cutproof",
+                        "version": __import__("cutproof").__version__,
+                        "rules": rules,
+                    }
+                },
+                "invocations": [{"executionSuccessful": True}],
+                "artifacts": [{"location": {"uri": feed_uri}}],
+                "results": results,
+            }
+        ],
+    }
+
+
+def sarif_from_run(run: Run) -> dict:
+    feed_uri = run.feed.path.replace("\\", "/")
+    rules = [
+        {
+            "id": "cutproof/blind-path",
+            "name": "BlindPath",
+            "shortDescription": {"text": "Attack path has no available control"},
+            "fullDescription": {"text": "An attack path reaches a target but no enabled control can cut it."},
+            "defaultConfiguration": {"level": "error"},
+            "properties": {"security-severity": "8.0", "kind": "blind-path"},
+        },
+        {
+            "id": "cutproof/accepted-risk",
+            "name": "AcceptedRisk",
+            "shortDescription": {"text": "Attack path remains by accepted risk"},
+            "fullDescription": {"text": "The plan leaves this path open and accepts its risk."},
+            "defaultConfiguration": {"level": "warning"},
+            "properties": {"security-severity": "5.0", "kind": "accepted-risk"},
+        },
+        {
+            "id": "cutproof/incomplete-scope",
+            "name": "IncompleteScope",
+            "shortDescription": {"text": "Path enumeration was incomplete"},
+            "fullDescription": {"text": "Enumeration was capped, depth-limited, or timed out; the result may miss paths."},
+            "defaultConfiguration": {"level": "warning"},
+            "properties": {"security-severity": "4.0", "kind": "incomplete-scope"},
+        },
+    ]
+    results: list[dict] = []
+    for path, uncuttable in run.blind:
+        results.append(
+            {
+                "ruleId": "cutproof/blind-path",
+                "level": "error",
+                "message": {"text": f"Blind path (no control): {_path_text(path)}; uncuttable edges: {', '.join(uncuttable)}"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
+                "properties": {"path": list(path.nodes), "uncuttable": list(uncuttable)},
+            }
+        )
+    for path, risk in run.accepted:
+        results.append(
+            {
+                "ruleId": "cutproof/accepted-risk",
+                "level": _sarif_level(risk),
+                "message": {"text": f"Accepted-risk path (risk={risk}): {_path_text(path)}"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
+                "properties": {"path": list(path.nodes), "risk": str(risk)},
+            }
+        )
+    if run.scope_incomplete:
+        results.append(
+            {
+                "ruleId": "cutproof/incomplete-scope",
+                "level": "warning",
+                "message": {"text": f"Scope incomplete: {_enumeration_state(run.paths)}; paths seen={len(run.paths.paths)}"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
+                "properties": {"status": _enumeration_state(run.paths)},
+            }
+        )
+    return _sarif_run(results=results, rules=rules, feed_uri=feed_uri)
+
+
+def sarif_from_verify(report: VerifyReport, plan_path: str, feed_path: str) -> dict:
+    feed_uri = feed_path.replace("\\", "/")
+    rules = [
+        {
+            "id": "cutproof/verify-failed",
+            "name": "VerifyFailed",
+            "shortDescription": {"text": "Plan verification failed"},
+            "fullDescription": {"text": "The saved plan does not verify against the feed."},
+            "defaultConfiguration": {"level": "error"},
+            "properties": {"security-severity": "9.0", "kind": "verify-failed"},
+        },
+        {
+            "id": "cutproof/verify-warning",
+            "name": "VerifyWarning",
+            "shortDescription": {"text": "Plan verification warning"},
+            "fullDescription": {"text": "Verification produced a warning."},
+            "defaultConfiguration": {"level": "warning"},
+            "properties": {"security-severity": "3.0", "kind": "verify-warning"},
+        },
+    ]
+    results: list[dict] = []
+    for err in report.problems:
+        results.append(
+            {
+                "ruleId": "cutproof/verify-failed",
+                "level": "error",
+                "message": {"text": err},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
+                "properties": {"plan": plan_path},
+            }
+        )
+    for warn in report.warnings:
+        results.append(
+            {
+                "ruleId": "cutproof/verify-warning",
+                "level": "warning",
+                "message": {"text": warn},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
+                "properties": {"plan": plan_path},
+            }
+        )
+    return _sarif_run(results=results, rules=rules, feed_uri=feed_uri)
