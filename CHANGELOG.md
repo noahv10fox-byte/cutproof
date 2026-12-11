@@ -2,6 +2,20 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.13.0
+
+### Added
+- CLI error-path tests: a feed file that does not exist, invalid JSON, a
+  negative control cost, a duplicate node id and a control on an unknown node.
+  Each case exits with code 2 and a clear message on stderr.
+- `action-e2e.yml` workflow: runs the published action
+  `noahv10fox-byte/cutproof@v0.12.0` on `examples/realistic-network.json` and
+  uploads the SARIF to code scanning.
+
+### Changed
+- CI coverage floor raised from 85 % to 88 %. The suite measures about 89.5 %
+  with branch coverage, with no `# pragma: no cover` additions.
+
 ## 0.12.0
 
 ### Added
