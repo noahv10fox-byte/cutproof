@@ -13,3 +13,6 @@ venv/
 .venv/
 plans/
 *.plan.json
+tmpwork/
+solve_out.txt
+verify_out.txt
