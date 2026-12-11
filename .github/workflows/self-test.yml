@@ -5,6 +5,8 @@ on:
       - 'action.yml'
       - 'examples/**'
       - '.github/workflows/self-test.yml'
+      - 'README.md'
+  workflow_dispatch:
 permissions:
   security-events: write
   contents: read
