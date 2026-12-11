@@ -904,3 +904,132 @@ __ROWS__
         .replace("__VERIFY__", esc(verify_cmd))
     )
     return html_out
+
+
+def render_plan_md(
+    plan: dict, *, feed_hint: str = "feed.json", plan_hint: str = "plan.json"
+) -> str:
+    selected = [r for r in (plan.get("selected") or []) if isinstance(r, dict)]
+    witness = [r for r in (plan.get("witness") or []) if isinstance(r, dict)]
+    accepted = [r for r in (plan.get("accepted") or []) if isinstance(r, dict)]
+    blind = [r for r in (plan.get("blind_spots") or plan.get("blind") or []) if isinstance(r, dict)]
+    optimal = bool(plan.get("optimal"))
+    status = plan.get("status", "")
+    total_cost = plan.get("total_cost", "")
+    lower_bound = plan.get("lower_bound", "")
+    scope = "complete" if plan.get("scope_complete") else "incomplete"
+
+    lines = [
+        "# cutproof report",
+        "",
+        f"- Status: **{status}** ({'optimal' if optimal else 'not proven optimal'})",
+        f"- Total cost: **{total_cost}**",
+        f"- Lower bound: **{lower_bound}**",
+        f"- Scope: **{scope}**",
+        "",
+        "## Selected cuts",
+        "",
+        "| ID | Type | Cost | Covers paths |",
+        "|---|---|---:|---:|",
+    ]
+    if selected:
+        for r in selected:
+            lines.append(
+                f"| {r.get('id', '')} | {r.get('type', '')} | {r.get('cost', '')} | {r.get('covers_paths', '')} |"
+            )
+    else:
+        lines.append("| (none) | | | |")
+
+    lines += [
+        "",
+        "## Routes and cut",
+        "",
+        "| Kind | Route | Covered by / risk |",
+        "|---|---|---|",
+    ]
+    any_row = False
+    for r in witness:
+        path = " -> ".join(r.get("path") or [])
+        lines.append(f"| cut | {path} | {r.get('covered_by', '')} |")
+        any_row = True
+    for r in accepted:
+        path = " -> ".join(r.get("path") or [])
+        lines.append(f"| accepted | {path} | risk={r.get('risk', '')} |")
+        any_row = True
+    for r in blind:
+        path = " -> ".join(r.get("path") or [])
+        uncut = ", ".join(r.get("uncuttable") or r.get("edges") or [])
+        lines.append(f"| blind | {path} | no control for: {uncut} |")
+        any_row = True
+    if not any_row:
+        lines.append("| (none) | | |")
+
+    lines += [
+        "",
+        "## Verify",
+        "",
+        "```sh",
+        f"cutproof verify {feed_hint} {plan_hint}",
+        "```",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_inventory_diff_md(payload: dict) -> str:
+    lines = [
+        "# cutproof diff (inventories)",
+        "",
+        f"- Old: `{payload.get('old', '')}`",
+        f"- New: `{payload.get('new', '')}`",
+        "",
+        "## Controls",
+        "",
+        f"- Added: {len(payload.get('controls_added', []))}",
+        f"- Removed: {len(payload.get('controls_removed', []))}",
+        f"- Cost changed: {len(payload.get('controls_cost_changed', []))}",
+        "",
+        "| Change | Control | Before | After |",
+        "|---|---|---:|---:|",
+    ]
+    for cid in payload.get("controls_added", []):
+        lines.append(f"| added | {cid} | - | {payload['controls_added_detail'].get(cid, '')} |")
+    for cid in payload.get("controls_removed", []):
+        lines.append(f"| removed | {cid} | {payload['controls_removed_detail'].get(cid, '')} | - |")
+    for row in payload.get("controls_cost_changed", []):
+        lines.append(f"| cost | {row['id']} | {row['before']} | {row['after']} |")
+    if not (
+        payload.get("controls_added")
+        or payload.get("controls_removed")
+        or payload.get("controls_cost_changed")
+    ):
+        lines.append("| (none) | | | |")
+
+    lines += [
+        "",
+        "## Cut",
+        "",
+        f"- Cost before: **{payload.get('cost_before', '')}**",
+        f"- Cost after: **{payload.get('cost_after', '')}**",
+        f"- Cost delta: **{payload.get('cost_delta', '')}**",
+        f"- Optimal before: **{payload.get('optimal_before', '')}**",
+        f"- Optimal after: **{payload.get('optimal_after', '')}**",
+        "",
+        "## Routes",
+        "",
+        f"- Routes before: {payload.get('paths_before', 0)}",
+        f"- Routes after: {payload.get('paths_after', 0)}",
+        f"- Opened: {len(payload.get('opened_paths', []))}",
+        f"- Closed: {len(payload.get('closed_paths', []))}",
+        "",
+        "| Change | Route |",
+        "|---|---|",
+    ]
+    for p in payload.get("opened_paths", []):
+        lines.append(f"| opened | {' -> '.join(p)} |")
+    for p in payload.get("closed_paths", []):
+        lines.append(f"| closed | {' -> '.join(p)} |")
+    if not payload.get("opened_paths") and not payload.get("closed_paths"):
+        lines.append("| (none) | |")
+    lines.append("")
+    return "\n".join(lines)

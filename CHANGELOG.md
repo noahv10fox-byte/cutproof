@@ -2,6 +2,23 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.10.0
+
+### Added
+- `cutproof diff <old.json> <new.json>` now also compares two inventories:
+  controls added, removed or changed in cost, and how the optimal cut and the
+  enumerated routes change between them (cost before/after, routes opened or
+  closed, cuts before/after).
+- Markdown output (`--format md`) for `diff` and `report`, with tables of
+  routes and cuts, ready to paste into a report.
+- `docs/limits.md`: what cutproof does not model (inherited permissions, time,
+  identity lifecycle, network, partial knowledge, single cost, adaptive
+  attackers), linked from the README.
+
+### Changed
+- `diff` auto-detects whether its two arguments are inventories or saved plans
+  and runs the matching comparison.
+
 ## 0.9.0
 
 ### Added

@@ -187,6 +187,8 @@ cutproof report plan.json --format html -o report.html
 See [`docs/case-study.md`](docs/case-study.md) for the full problem, the exact
 output, the SARIF result and what the numbers mean.
 
+See [`docs/limits.md`](docs/limits.md) for what cutproof does not model.
+
 The same analysis as a library:
 
 ```python
