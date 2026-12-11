@@ -105,10 +105,6 @@ def enumerate_paths(
             timed_out = True
             return
         edge_set = frozenset(edge_path)
-        # prune dominated partial path early
-        for target in target_set:
-            if target != node and minimal_by_target.get(target):
-                pass
         if node in target_set and edge_path:
             if dominance and len(found) < 5000 and _is_dominated(node, edge_set):
                 dominated += 1

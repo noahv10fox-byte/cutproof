@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from cutproof.cli import main
+from cutproof.validator import validate_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -73,6 +74,77 @@ def test_validate_reports_wrong_account_list_type(tmp_path, capsys):
     assert code == 1
     assert "hosts[1].reachable_accounts" in err
     assert "expected array" in err
+
+
+def test_validate_reports_semantic_error(tmp_path, capsys):
+    data = _base()
+    data["shares"][0]["host"] = "missing-host"
+    code = main(["validate", str(_write(tmp_path, data))])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "FEED_DANGLING" not in err
+    assert "missing-host" in err
+
+
+def test_validator_number_and_bounds():
+    schema = {
+        "type": "object",
+        "properties": {"x": {"type": "number", "minimum": 0, "maximum": 10}},
+    }
+    assert "expected number" in validate_inventory({"x": "a"}, schema)[0]["message"]
+    assert "null" in validate_inventory({"x": None}, schema)[0]["message"]
+    assert "<= 10" in validate_inventory({"x": 11}, schema)[0]["message"]
+    assert ">= 0" in validate_inventory({"x": -1}, schema)[0]["message"]
+
+
+def test_validator_array_bounds():
+    schema = {
+        "type": "array",
+        "items": {"type": "string"},
+        "minItems": 2,
+        "maxItems": 3,
+    }
+    assert "at least 2" in validate_inventory([], schema)[0]["message"]
+    assert "at most 3" in validate_inventory(["a", "b", "c", "d"], schema)[0]["message"]
+    assert "expected string" in validate_inventory([1], schema)[0]["message"]
+
+
+def test_validator_boolean_and_min_length():
+    schema = {
+        "type": "object",
+        "properties": {
+            "flag": {"type": "boolean"},
+            "name": {"type": "string", "minLength": 3},
+        },
+    }
+    errors = validate_inventory({"flag": "yes", "name": "ab"}, schema)
+    messages = {error["path"]: error["message"] for error in errors}
+    assert "expected boolean" in messages["flag"]
+    assert "at least 3" in messages["name"]
+
+
+def test_validator_enum_and_required(tmp_path, capsys):
+    data = _base()
+    data["controls"][0]["type"] = "bogus"
+    data["controls"].append({"id": "c-4", "cost": 1})
+    code = main(["validate", str(_write(tmp_path, data))])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "controls[0].type" in err
+    assert "controls[2].type" in err
+    assert "required field is missing" in err
+
+
+def test_validator_typename_and_unknown_fields():
+    assert "boolean" in validate_inventory(True, {"type": "string"})[0]["message"]
+    assert "array" in validate_inventory([], {"type": "object"})[0]["message"]
+    assert "null" in validate_inventory(None, {"type": "integer"})[0]["message"]
+    assert validate_inventory(1.5, {"type": "number"}) == []
+    errors = validate_inventory(
+        {"a": 1, "b": 2},
+        {"type": "object", "properties": {"a": {"type": "integer"}}, "additionalProperties": False},
+    )
+    assert any(error["path"] == "b" and error["message"] == "unknown field" for error in errors)
 
 
 def test_validate_json_output(tmp_path, capsys):
