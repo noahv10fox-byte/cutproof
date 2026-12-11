@@ -183,3 +183,20 @@ examples (see `tests/test_cert_tampering.py`):
 
 In all five cases `result: FAIL` and the exit code is non-zero, so a CI step
 can gate on it.
+
+## 6. Optimality: exact vs heuristic
+
+cutproof solves the minimum cut exactly (branch-and-bound with a dual lower
+bound). The greedy heuristic below is the initial incumbent the solver
+computes before search; running it alone (budget of one search node) gives a
+fast but possibly suboptimal answer.
+
+| Graph | Accounts | Hosts | Shares | Controls | Paths | Exact cost | Heuristic cost | Gap | Exact time | Heuristic time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| small (inventory) | 2 | 1 | 1 | 2 | 2 | 45 | 45 | 0.0% | 0.0000 s | 0.0000 s |
+| medium (synthetic) | 4 | 2 | 1 | 10 | 2 | 16 | 19 | 18.8% | 0.0000 s | 0.0000 s |
+
+The heuristic is not optimal in the medium case: it returns cost 19 against the
+exact optimum 16, an 18.8% gap. The exact solver closes that gap in the same
+time on this size. On larger or denser feeds the exact search may take longer;
+the gap is the price of stopping early.
