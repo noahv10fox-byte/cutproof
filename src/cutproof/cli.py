@@ -116,6 +116,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit 0 when the cut is optimal but blind paths remain (not a capped scope)",
     )
+    solve.add_argument(
+        "--require-optimal",
+        action="store_true",
+        help="Exit 1 unless the certificate is proven optimal (optimal: true)",
+    )
 
     verify = sub.add_parser("verify", help="Recheck a saved plan from scratch")
     verify.add_argument("feed", help="posture + controls JSON")
@@ -136,6 +141,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--pubkey",
         metavar="FILE",
         help="Optional ed25519 public key to verify a signed plan",
+    )
+    verify.add_argument(
+        "--fail-on-verify",
+        action="store_true",
+        help="Exit 1 if verification has any problem or warning (strict CI mode)",
     )
 
     keygen = sub.add_parser("keygen", help="Generate an ed25519 key pair")
@@ -359,6 +369,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         sys.stdout.write(render_solve(run, show_witness=args.witness))
     if run.scope_incomplete:
         return 1
+    if getattr(args, "require_optimal", False) and not run.result.optimal:
+        return 1
     if args.allow_residual:
         return 0 if run.result.optimal else 1
     return 0 if run.scope_complete else 1
@@ -419,7 +431,11 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         if report.signature_state == "invalid":
             return 3
         if report.signature_state == "ok":
+            if getattr(args, "fail_on_verify", False) and (report.problems or report.warnings):
+                return 1
             return 0 if report.ok else 1
+    if getattr(args, "fail_on_verify", False) and (report.problems or report.warnings):
+        return 1
     return 0 if report.ok else 1
 
 
@@ -488,6 +504,27 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     fa = findings(a)
     fb = findings(b)
 
+    sa = {
+        str(row.get("id"))
+        for row in (a.get("selected") or [])
+        if isinstance(row, dict) and row.get("id") is not None
+    }
+    sb = {
+        str(row.get("id"))
+        for row in (b.get("selected") or [])
+        if isinstance(row, dict) and row.get("id") is not None
+    }
+    cuts_added = sorted(sb - sa)
+    cuts_removed = sorted(sa - sb)
+    cost_a = a.get("total_cost")
+    cost_b = b.get("total_cost")
+    try:
+        from fractions import Fraction
+
+        cost_change = float(Fraction(str(cost_b)) - Fraction(str(cost_a)))
+    except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
+        cost_change = None
+
     new_keys = sorted(k for k in fb if k not in fa)
     resolved_keys = sorted(k for k in fa if k not in fb)
     changed = []
@@ -545,6 +582,11 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         "changed": changed,
         "by_type": by_type_payload,
         "risk_delta_threshold": threshold,
+        "cuts_added": cuts_added,
+        "cuts_removed": cuts_removed,
+        "cost_change": cost_change,
+        "total_cost_a": cost_a,
+        "total_cost_b": cost_b,
     }
 
     if getattr(args, "format", "text") == "json":
@@ -576,6 +618,12 @@ def _cmd_diff(args: argparse.Namespace) -> int:
             "by type (resolved): "
             + (", ".join(f"{k}={v}" for k, v in by_type_payload["resolved"].items()) or "none")
         )
+        print(f"cuts added   : {len(cuts_added)} " + ", ".join(str(x) for x in cuts_added))
+        print(f"cuts removed : {len(cuts_removed)} " + ", ".join(str(x) for x in cuts_removed))
+        if cost_change is not None:
+            print(f"cost change  : {cost_change:+.6g} (a={cost_a} b={cost_b})")
+        else:
+            print(f"cost change  : unknown (a={cost_a} b={cost_b})")
 
     fail_on = getattr(args, "fail_on", None)
     if fail_on == "new" and new_rows:

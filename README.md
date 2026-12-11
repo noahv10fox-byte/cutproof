@@ -58,6 +58,8 @@ Blind spots (report these, they cannot be cut with this catalog)
 
 `--allow-residual` makes the exit code ignore known blind spots. Without it, an incomplete scope exits `1`. A capped or timed-out enumeration always exits `1`, even with `--allow-residual`.
 
+`--require-optimal` (solve) exits `1` unless the certificate is proven optimal (`optimal: true`). `--fail-on-verify` (verify) exits `1` on any problem or warning, for strict CI gates.
+
 ---
 
 ## Greedy is not enough: a small number
