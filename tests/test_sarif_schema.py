@@ -30,7 +30,14 @@ def test_sarif_validates_against_official_schema():
     jsonschema = pytest.importorskip("jsonschema")
     schema = _load_schema()
     feed = load_feed(_feed_path())
-    run = solve_feed(feed, default_starts(feed), default_targets(feed), max_paths=100, max_depth=8, time_limit=5.0)
+    run = solve_feed(
+        feed,
+        default_starts(feed),
+        default_targets(feed),
+        max_paths=100,
+        max_depth=8,
+        time_limit=5.0,
+    )
     doc = sarif_from_run(run)
     jsonschema.validate(instance=doc, schema=schema)
 
