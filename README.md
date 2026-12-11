@@ -672,3 +672,5 @@ jobs:
 ```
 
 The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.
+
+<!-- self-test trigger -->
