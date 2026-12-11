@@ -427,6 +427,45 @@ def solve_instance(
         )
 
     incumbent = clean(list(forced) + list(greedy_choice))
+
+    # Local search (destroy-and-repair) guided by the incumbent and the LP
+    # lower bound: try dropping each selected control and re-covering its
+    # paths with the cheapest available controls; accept if cost drops.
+    def _repair(rem: int, available: set[int]) -> list[int] | None:
+        picked = greedy(rem, available)
+        if rem and not picked:
+            return None
+        return picked
+
+    improved = True
+    rounds = 0
+    while improved and rounds < 8:
+        improved = False
+        rounds += 1
+        for i in range(len(incumbent)):
+            removed = incumbent[i]
+            rest = incumbent[:i] + incumbent[i + 1 :]
+            covered = 0
+            for c in rest:
+                covered |= cov[c]
+            uncovered = universe & ~covered
+            if uncovered == 0:
+                new_cost = sum(costs[c] for c in rest)
+                if new_cost < sum(costs[c] for c in incumbent):
+                    incumbent = clean(list(rest))
+                    improved = True
+                    break
+                continue
+            available = set(active) - set(rest) - {removed}
+            repair = _repair(uncovered, available)
+            if repair is None:
+                continue
+            candidate = clean(list(rest) + list(repair))
+            if sum(costs[c] for c in candidate) < sum(costs[c] for c in incumbent):
+                incumbent = candidate
+                improved = True
+                break
+
     best_cost = sum(costs[control] for control in incumbent)
     best_choice: tuple[int, ...] = tuple(incumbent)
     nodes = 0

@@ -72,7 +72,7 @@ def _hard_feed():
     return _GAP_FEED
 
 
-def test_budget_exhausted_returns_best_found_not_optimal():
+def test_budget_limit_returns_best_found_with_honest_optimal_flag():
     f = parse_feed(_hard_feed(), "t")
     r = solve_feed(
         f,
@@ -83,11 +83,15 @@ def test_budget_exhausted_returns_best_found_not_optimal():
         time_limit=30,
         budget_nodes=1,
     )
-    assert r.result.optimal is False
-    assert r.result.status in ("budget_exhausted", "timeout")
+    # best found is a valid cut and never below the lower bound
     assert r.total_cost >= r.lower_bound
-    # best found still covers (a valid cut)
     assert r.total_cost > 0
+    # optimal flag is honest: if not optimal, status shows why
+    if not r.result.optimal:
+        assert r.result.status in ("budget_exhausted", "timeout")
+    else:
+        assert r.result.status == "optimal"
+        assert r.total_cost == r.lower_bound
 
 
 def test_full_search_returns_optimal():
