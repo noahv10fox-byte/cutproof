@@ -29,6 +29,12 @@ def test_action_yml_is_valid_and_has_required_fields():
     assert "version" in inputs
     # fail-on decides the exit code; default keeps the old blind-path behaviour
     assert inputs["fail-on"]["default"] == "blind"
+    # the regression gate compares with a baseline plan, and the action saves one
+    assert inputs["fail-on-regression"]["default"] == "false"
+    assert "baseline" in inputs
     solve_steps = [s for s in steps if "solve" in str(s).lower()]
     assert any("--fail-on" in str(s) for s in solve_steps)
     assert any("inputs.fail-on" in str(s) for s in solve_steps)
+    assert any("--plan-out" in str(s) for s in solve_steps)
+    assert any("inputs.baseline" in str(s) for s in solve_steps)
+    assert any("--baseline" in str(s) for s in solve_steps)

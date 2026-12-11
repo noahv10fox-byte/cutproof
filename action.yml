@@ -10,9 +10,13 @@ inputs:
     required: false
     default: "latest"
   fail-on-regression:
-    description: "Fail the step if a regression is found (requires a baseline plan)"
+    description: "Fail the step when the cut cost or the blind-path count is worse than the baseline plan (requires baseline)"
     required: false
     default: "false"
+  baseline:
+    description: "Path to a previous plan JSON for the regression check"
+    required: false
+    default: ""
   fail-on:
     description: "'blind' (default) fails the step when blind paths remain; 'never' only fails when the analysis cannot complete"
     required: false
@@ -27,18 +31,35 @@ runs:
     - name: Resolve version
       id: resolve
       shell: bash
-      run: |
+      run: |-
         V="${{ inputs.version }}"
         if [ "$V" = "latest" ]; then
-          V=$(python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('https://api.github.com/repos/noahv10fox-byte/cutproof/releases/latest'))['tag_name'].lstrip('v'))")
+          V=$(python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('https://api.github.com/repos/noahv10fox-byte/cutproof/releases/latest'))['tag_name'].lstrip('v')")
         fi
         echo "version=$V" >> "$GITHUB_OUTPUT"
     - name: Install cutproof
       shell: bash
-      run: pip install "https://github.com/noahv10fox-byte/cutproof/releases/download/v${{ steps.resolve.outputs.version }}/cutproof-${{ steps.resolve.outputs.version }}-py3-none-any.whl"
+      run: |-
+        pip install "https://github.com/noahv10fox-byte/cutproof/releases/download/v${{ steps.resolve.outputs.version }}/cutproof-${{ steps.resolve.outputs.version }}-py3-none-any.whl"
     - name: Solve
       shell: bash
-      run: cutproof solve "${{ inputs.feed }}" --format sarif -o cutproof.sarif --fail-on "${{ inputs.fail-on }}"
+      run: |-
+        set -euo pipefail
+        ARGS=(
+          solve "${{ inputs.feed }}"
+          --format sarif
+          -o cutproof.sarif
+          --plan-out cutproof.plan.json
+          --fail-on "${{ inputs.fail-on }}"
+        )
+        if [ "${{ inputs.fail-on-regression }}" = "true" ]; then
+          if [ -z "${{ inputs.baseline }}" ]; then
+            echo "cutproof: fail-on-regression needs the baseline input" >&2
+            exit 2
+          fi
+          ARGS+=(--baseline "${{ inputs.baseline }}")
+        fi
+        cutproof "${ARGS[@]}"
     - name: Upload SARIF
       uses: github/codeql-action/upload-sarif@v3
       with:

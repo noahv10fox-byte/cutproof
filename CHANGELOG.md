@@ -2,6 +2,24 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.15.0
+
+### Added
+- `solve --baseline FILE`: compares the new plan with a previous plan JSON and
+  exits 1 when the cut cost or the number of blind paths is worse. The message
+  gives the old and new values.
+- `solve --plan-out FILE`: writes the plan JSON next to another output format
+  (for example SARIF), so the plan can be the baseline of the next run.
+- Action input `baseline`. Input `fail-on-regression` now works: it passes
+  `--baseline` to `solve` and exits 1 on a worse cost or more blind paths.
+- Tests for a worse cost, an unchanged plan, more blind paths, a missing
+  baseline and a baseline that is not a plan.
+
+### Changed
+- `docs/action.md` uses the `v0.15.0` action and documents `fail-on`,
+  `fail-on-regression` and `baseline`.
+- `action-e2e.yml` runs the `v0.15.0` action.
+
 ## 0.14.0
 
 ### Added

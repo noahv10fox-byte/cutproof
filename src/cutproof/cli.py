@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 from . import __version__
@@ -139,6 +140,19 @@ def build_parser() -> argparse.ArgumentParser:
             "Exit policy: 'blind' (default) exits 1 when blind paths remain; "
             "'never' exits 0 when the analysis completed, even with blind paths"
         ),
+    )
+    solve.add_argument(
+        "--baseline",
+        metavar="FILE",
+        help=(
+            "Previous plan JSON; exit 1 when the cut cost or the blind-path count "
+            "is worse than in that plan"
+        ),
+    )
+    solve.add_argument(
+        "--plan-out",
+        metavar="FILE",
+        help="Also write the plan JSON to FILE (useful with --baseline)",
     )
 
     verify = sub.add_parser("verify", help="Recheck a saved plan from scratch")
@@ -289,6 +303,39 @@ def _catalog(feed: Feed, exclude: list[str]) -> tuple:
     )
 
 
+def _plan_cost(plan: dict) -> Fraction | None:
+    try:
+        return Fraction(str(plan.get("total_cost")))
+    except (TypeError, ValueError, ArithmeticError):
+        return None
+
+
+def _plan_blind(plan: dict) -> int | None:
+    paths = plan.get("paths")
+    if isinstance(paths, dict) and isinstance(paths.get("blind"), int):
+        return paths["blind"]
+    total = plan.get("blind_spots_total")
+    if isinstance(total, int):
+        return total
+    spots = plan.get("blind_spots")
+    if isinstance(spots, list):
+        return len(spots)
+    return None
+
+
+def _regressions(baseline: dict, plan: dict) -> list[str]:
+    reasons: list[str] = []
+    before = _plan_cost(baseline)
+    after = _plan_cost(plan)
+    if before is not None and after is not None and after > before:
+        reasons.append(f"cut cost {before} -> {after}")
+    blind_before = _plan_blind(baseline)
+    blind_after = _plan_blind(plan)
+    if blind_before is not None and blind_after is not None and blind_after > blind_before:
+        reasons.append(f"blind paths {blind_before} -> {blind_after}")
+    return reasons
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
     from .validator import validate_inventory
 
@@ -422,6 +469,25 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             print(f"cutproof: cannot sign plan: {exc}", file=sys.stderr)
             return 2
 
+    plan_out = getattr(args, "plan_out", None)
+    if plan_out:
+        Path(plan_out).write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+
+    baseline_path = getattr(args, "baseline", None)
+    regressions: list[str] = []
+    if baseline_path:
+        try:
+            baseline = loads_feed(Path(baseline_path).read_text(encoding="utf-8"), baseline_path)
+        except (FeedError, OSError) as exc:
+            print(f"cutproof: cannot read baseline {baseline_path}: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(baseline, dict) or "total_cost" not in baseline:
+            print(f"cutproof: baseline is not a plan JSON: {baseline_path}", file=sys.stderr)
+            return 2
+        regressions = _regressions(baseline, payload)
+
     fmt = getattr(args, "format", "text")
     if args.json:
         fmt = "json"
@@ -446,6 +512,12 @@ def _cmd_solve(args: argparse.Namespace) -> int:
     if run.scope_incomplete:
         return 1
     if getattr(args, "require_optimal", False) and not run.result.optimal:
+        return 1
+    if regressions:
+        print(
+            f"cutproof: regression against baseline {baseline_path}: " + "; ".join(regressions),
+            file=sys.stderr,
+        )
         return 1
     if getattr(args, "fail_on", "blind") == "never":
         return 0
