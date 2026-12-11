@@ -150,6 +150,22 @@ cutproof solve examples/posture.json --json > plan.json
 cutproof controls examples/posture.json
 ```
 
+### Validate an inventory
+
+The schema is `schema/inventory.schema.json`. The command reports the exact
+field path and the reason:
+
+```bash
+cutproof validate examples/realistic-network.json
+# valid: examples/realistic-network.json
+
+cutproof validate examples/posture.json --json
+```
+
+A schema-valid inventory is also checked for semantic errors (dangling ids,
+unknown control types, and so on). Exit codes: `0` valid, `1` invalid, `2` bad
+JSON or unreadable file.
+
 ### Realistic example and case study
 
 `examples/realistic-network.json` is a 14-node network: a web entry, a VPN

@@ -19,6 +19,7 @@ from .feed import (
     default_targets,
     load_feed,
     loads_feed,
+    parse_feed,
 )
 from .graph import build_graph
 from .paths import enumerate_paths
@@ -53,6 +54,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_path_options(analyze)
     _add_exclude_option(analyze)
     analyze.add_argument("--json", action="store_true", help="Print JSON")
+
+    validate = sub.add_parser("validate", help="Validate an inventory against its JSON Schema")
+    validate.add_argument("feed", help="posture + controls JSON")
+    validate.add_argument("--json", action="store_true", help="Print errors as JSON")
 
     solve = sub.add_parser("solve", help="Minimum-cost cut with a certificate")
     solve.add_argument("feed", help="posture + controls JSON")
@@ -217,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "analyze":
             return _cmd_analyze(args)
+        if args.command == "validate":
+            return _cmd_validate(args)
         if args.command == "solve":
             return _cmd_solve(args)
         if args.command == "verify":
@@ -264,6 +271,47 @@ def _catalog(feed: Feed, exclude: list[str]) -> tuple:
     return tuple(
         control for control in feed.controls if control.enabled and control.id not in excluded
     )
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    from .validator import validate_inventory
+
+    try:
+        text = Path(args.feed).read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"cutproof: cannot read {args.feed}: {exc}", file=sys.stderr)
+        return 2
+    data = loads_feed(text, args.feed)
+
+    errors = validate_inventory(data)
+    if not errors:
+        try:
+            parse_feed(data, args.feed)
+        except FeedError as exc:
+            message = str(exc).strip()
+            path = "<feed>"
+            if message.startswith("["):
+                _head, _, rest = message.partition("]")
+                body = rest.strip()
+                path = body.split(":", 1)[0].strip() or "<feed>"
+                message = body.split(":", 1)[1].strip() if ":" in body else body
+            errors.append({"path": path, "message": message})
+
+    if errors:
+        if getattr(args, "json", False):
+            json.dump({"valid": False, "errors": errors}, sys.stdout, indent=2)
+            sys.stdout.write("\n")
+        else:
+            print(f"cutproof: invalid inventory: {args.feed}", file=sys.stderr)
+            for error in errors:
+                print(f"  {error['path']}: {error['message']}", file=sys.stderr)
+        return 1
+    if getattr(args, "json", False):
+        json.dump({"valid": True, "errors": []}, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+    else:
+        print(f"valid: {args.feed}")
+    return 0
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:

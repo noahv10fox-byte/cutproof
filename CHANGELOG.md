@@ -2,6 +2,25 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.9.0
+
+### Added
+- `cutproof validate <file>`: checks an inventory against
+  `schema/inventory.schema.json` and reports the exact field path and reason for
+  each error (for example `controls[2].cost: expected integer, got string`).
+  A schema-valid inventory is also checked for semantic errors (dangling ids).
+- Bundled `schema/inventory.schema.json` (JSON Schema 2020-12) and a copy inside
+  the package so the command works from an installed wheel.
+- Realistic 14-node inventory `examples/realistic-network.json` with cuttable
+  paths and blind paths, plus `docs/case-study.md`.
+- `codeql.yml` workflow for Python and GitHub Actions.
+
+### Changed
+- `py.typed` and the schema are shipped as package data.
+- HTML report test now checks that the file loads no external resources and
+  keeps its CSS inline.
+- `AGENTS.md` lists the new validation and test commands.
+
 ## 0.8.0
 
 ### Added

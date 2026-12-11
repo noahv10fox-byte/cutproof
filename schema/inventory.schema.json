@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/noahv10fox-byte/cutproof/schema/inventory.schema.json",
+  "title": "cutproof inventory",
+  "description": "Posture and controls for cutproof. Unknown extra fields are allowed.",
+  "type": "object",
+  "properties": {
+    "accounts": {"type": "array", "items": {"$ref": "#/$defs/account"}},
+    "groups": {"type": "array", "items": {"$ref": "#/$defs/group"}},
+    "hosts": {"type": "array", "items": {"$ref": "#/$defs/host"}},
+    "shares": {"type": "array", "items": {"$ref": "#/$defs/share"}},
+    "controls": {"type": "array", "items": {"$ref": "#/$defs/control"}},
+    "starts": {"type": "array", "items": {"type": "string"}},
+    "targets": {"type": "array", "items": {"type": "string"}},
+    "risk": {"type": "object"}
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "account": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "group": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string"},
+        "members": {"type": "array", "items": {"type": "string"}},
+        "is_high_privilege": {"type": "boolean"},
+        "crown_jewel": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "host": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string"},
+        "reachable_accounts": {"type": "array", "items": {"type": "string"}},
+        "local_admin_accounts": {"type": "array", "items": {"type": "string"}},
+        "crown_jewel": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "share": {
+      "type": "object",
+      "required": ["id", "host"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "host": {"type": "string", "minLength": 1},
+        "path": {"type": "string"},
+        "allowed_accounts": {"type": "array", "items": {"type": "string"}},
+        "allowed_groups": {"type": "array", "items": {"type": "string"}},
+        "sensitive": {"type": "boolean"},
+        "crown_jewel": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "control": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "type": {
+          "type": "string",
+          "enum": [
+            "disable_account",
+            "remove_membership",
+            "remove_nested_group",
+            "remove_reach",
+            "segment_host",
+            "remove_local_admin",
+            "rotate_local_admin",
+            "remove_share_access"
+          ]
+        },
+        "cost": {"type": "integer", "minimum": 0},
+        "enabled": {"type": "boolean"},
+        "requires": {"type": "array", "items": {"type": "string"}},
+        "note": {"type": "string"},
+        "account": {"type": "string"},
+        "group": {"type": "string"},
+        "host": {"type": "string"},
+        "principal": {"type": "string"},
+        "share": {"type": "string"},
+        "member": {"type": "string"},
+        "parent": {"type": "string"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

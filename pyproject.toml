@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cutproof"
-version = "0.8.0"
+version = "0.9.0"
 description = "Exact minimum-cost attack-path cuts with a verifiable optimality certificate."
 readme = "README.md"
 license = { text = "MIT" }
@@ -60,7 +60,7 @@ where = ["src"]
 include = ["cutproof*"]
 
 [tool.setuptools.package-data]
-cutproof = ["py.typed"]
+cutproof = ["py.typed", "schema/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
