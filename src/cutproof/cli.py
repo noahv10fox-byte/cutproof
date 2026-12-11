@@ -345,17 +345,10 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         fmt = "json"
     if fmt == "sarif":
         content = json.dumps(sarif_from_run(run), indent=2, ensure_ascii=False) + "\n"
-    elif fmt == "json":
-        content = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
     else:
-        content = None
+        content = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
     if args.output:
-        if content is not None:
-            Path(args.output).write_text(content, encoding="utf-8")
-        else:
-            Path(args.output).write_text(
-                render_solve(run, show_witness=args.witness), encoding="utf-8"
-            )
+        Path(args.output).write_text(content, encoding="utf-8")
     if fmt == "sarif":
         json.dump(sarif_from_run(run), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
