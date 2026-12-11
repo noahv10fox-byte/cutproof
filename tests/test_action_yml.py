@@ -1,0 +1,26 @@
+from pathlib import Path
+
+import yaml
+
+
+def test_action_yml_is_valid_and_has_required_fields():
+    root = Path(__file__).resolve().parents[1]
+    data = yaml.safe_load((root / "action.yml").read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    # required top-level fields for an action
+    assert isinstance(data.get("name"), str) and data["name"]
+    assert isinstance(data.get("description"), str) and data["description"]
+    assert "runs" in data
+    runs = data["runs"]
+    assert runs.get("using") == "composite"
+    steps = runs.get("steps")
+    assert isinstance(steps, list) and len(steps) >= 1
+    # inputs used by our action
+    inputs = data.get("inputs")
+    assert isinstance(inputs, dict)
+    assert "feed" in inputs
+    # must install, solve, and upload sarif
+    all_text = str(steps).lower()
+    assert "cutproof" in all_text
+    assert "sarif" in all_text
+    assert any("upload-sarif" in str(s).lower() for s in steps)

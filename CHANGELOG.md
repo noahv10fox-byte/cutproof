@@ -2,6 +2,19 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.11.0
+
+### Added
+- `cutproof solve --explain`: for each control in the optimal cut, lists the
+  routes it closes and how many of them reopen if that control is removed.
+  Tested on the realistic example, where removing the cost-4 control reopens a
+  route.
+- Performance test with a 5000-node / 20000-edge style inventory (500 accounts,
+  500 hosts, 20000 reachability edges) that must solve in under 30 s.
+- `action.yml` composite GitHub Action (install cutproof, run `solve`, upload
+  SARIF to code scanning) and `docs/action.md` with a full workflow example.
+  Test checks that `action.yml` is valid YAML with the required fields.
+
 ## 0.10.0
 
 ### Added

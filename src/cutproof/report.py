@@ -219,7 +219,7 @@ def render_controls(controls: tuple[Control, ...], index: ControlIndex) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_solve(run: Run, *, show_witness: bool = False) -> str:
+def render_solve(run: Run, *, show_witness: bool = False, show_explain: bool = False) -> str:
     result = run.result
     closable, blind = _split_paths(run.paths, run.index)
     selected = sorted(run.selected, key=lambda control: control.id)
@@ -396,6 +396,31 @@ def render_solve(run: Run, *, show_witness: bool = False) -> str:
             lines.append(f"  {control_id:<28} {_path_text(path)}")
         for path, risk in run.accepted:
             lines.append(f"  {'__accepted__':<28} {_path_text(path)} (risk {_exact(risk)})")
+
+    if show_explain:
+        closable, _blind = _split_paths(run.paths, run.index)
+        selected_ids = {control.id for control in run.selected}
+
+        def _covering(path):
+            hit: set[str] = set()
+            for edge_id in path.edges:
+                hit.update(run.index.by_edge.get(edge_id, ()))
+            return hit & selected_ids
+
+        lines.append("")
+        lines.append("Explain (what each cut closes)")
+        lines.append("-" * 78)
+        for control in sorted(run.selected, key=lambda c: c.id):
+            closes = [path for path in closable if control.id in _covering(path)]
+            reopens = [path for path in closes if not (_covering(path) - {control.id})]
+            lines.append(
+                f"  {control.id} (cost {control.cost}): closes {len(closes)} route(s), "
+                f"removing it reopens {len(reopens)} route(s)"
+            )
+            for path in closes:
+                lines.append(f"    - {_path_text(path)}")
+            if not closes:
+                lines.append("    (no route closed solely by this control)")
 
     return "\n".join(lines) + "\n"
 

@@ -110,6 +110,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the control that covers each path",
     )
+    solve.add_argument(
+        "--explain",
+        action="store_true",
+        help="Explain what each selected control closes and what reopens if removed",
+    )
     solve.add_argument("-o", "--output", metavar="FILE", help="Write the plan JSON to FILE")
     solve.add_argument(
         "--sign-key",
@@ -424,7 +429,11 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         json.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
     else:
-        sys.stdout.write(render_solve(run, show_witness=args.witness))
+        sys.stdout.write(
+            render_solve(
+                run, show_witness=args.witness, show_explain=getattr(args, "explain", False)
+            )
+        )
     if run.scope_incomplete:
         return 1
     if getattr(args, "require_optimal", False) and not run.result.optimal:
