@@ -2,6 +2,28 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.8.0
+
+### Added
+- Worked end-to-end example (`docs/worked-example.md`): small inventory, `solve`,
+  signed certificate, `verify`, and the meaning of every number.
+- Five certificate-tampering tests (`tests/test_cert_tampering.py`): changing a
+  cut, removing a path, changing the cost, changing the signature, changing the
+  format version. All five make `verify` fail with a clear message.
+- Honest optimality table: greedy heuristic vs exact solver on small and medium
+  graphs; the heuristic is 18.8 % above optimum on the medium case.
+- SARIF validated against the official JSON Schema 2.1.0 (network skip).
+- `self-test-action` workflow that runs the composite action on `examples/`.
+
+### Fixed
+- `solve --format sarif -o file` now writes SARIF (not the run JSON) to the
+  file; the composite action (`action.yml`) installs from the local checkout
+  instead of PyPI.
+- Ruff format in `cli.py` and `test_sarif_schema.py`.
+
+### Changed
+- Coverage 86 % (measured). CI floor stays 85 %.
+
 ## 0.7.0
 
 ### Added
