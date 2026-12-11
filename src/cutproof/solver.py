@@ -476,10 +476,11 @@ def solve_instance(
         for control in candidates:
             search(rem & ~cov[control], cost + costs[control], selected + (control,))
 
+    timed_out = False
     try:
         search(remaining, forced_cost, tuple(forced))
     except _BudgetExceeded:
-        pass
+        timed_out = time.monotonic() - started > time_limit
 
     if best_cost == root_lb:
         optimal, proof = True, "bound"
@@ -494,8 +495,15 @@ def solve_instance(
     if mask != universe:  # pragma: no cover - defensive
         raise RuntimeError("internal error: chosen controls do not cover every path")
 
+    if optimal:
+        status = "optimal"
+    elif timed_out:
+        status = "timeout"
+    else:
+        status = "budget_exhausted"
+
     return InstanceResult(
-        status="optimal" if optimal else "budget_exhausted",
+        status=status,
         optimal=optimal,
         proof=proof,
         chosen=tuple(best_choice),
