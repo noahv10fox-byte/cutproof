@@ -353,7 +353,9 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         if content is not None:
             Path(args.output).write_text(content, encoding="utf-8")
         else:
-            Path(args.output).write_text(render_solve(run, show_witness=args.witness), encoding="utf-8")
+            Path(args.output).write_text(
+                render_solve(run, show_witness=args.witness), encoding="utf-8"
+            )
     if fmt == "sarif":
         json.dump(sarif_from_run(run), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
