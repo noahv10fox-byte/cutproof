@@ -675,4 +675,18 @@ jobs:
 
 The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.
 
+## HTML report / Informe HTML
+
+```bash
+cutproof solve feed.json -o plan.json
+cutproof report plan.json --format html -o report.html
+```
+
+The HTML is a single file with no external dependencies. It shows status, total cost, lower bound, selected cuts, and the verify command.
+
+## Suggested GitHub topics / Temas sugeridos para GitHub
+
+`attack-path`, `attack-graph`, `security`, `hardening`, `sarif`, `certificate`, `graph`, `python`, `cli`, `devsecops`
+
+
 <!-- self-test trigger -->

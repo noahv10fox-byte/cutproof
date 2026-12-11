@@ -772,3 +772,135 @@ def sarif_from_verify(report: VerifyReport, plan_path: str, feed_path: str) -> d
             }
         )
     return _sarif_run(results=results, rules=rules, feed_uri=feed_uri)
+
+
+def render_solve_from_plan(plan: dict) -> str:
+    lines = [
+        "CUTPROOF — plan report",
+        "=" * 78,
+        f"status      : {plan.get('status')}",
+        f"optimal     : {plan.get('optimal')}",
+        f"total cost  : {plan.get('total_cost')}",
+        f"lower bound : {plan.get('lower_bound')}",
+        "",
+        "SELECTED CUTS",
+        "-" * 78,
+    ]
+    for row in plan.get("selected") or []:
+        if isinstance(row, dict):
+            lines.append(f"  - {row.get('id')} ({row.get('type')}) cost={row.get('cost')}")
+    lines.append("")
+    lines.append("VERIFY")
+    lines.append("-" * 78)
+    lines.append("cutproof verify feed.json plan.json")
+    return "\n".join(lines) + "\n"
+
+
+def render_plan_html(
+    plan: dict, *, feed_hint: str = "feed.json", plan_hint: str = "plan.json"
+) -> str:
+    import html as _html
+
+    def esc(v: object) -> str:
+        return _html.escape(str(v), quote=True)
+
+    selected = [r for r in (plan.get("selected") or []) if isinstance(r, dict)]
+    optimal = bool(plan.get("optimal"))
+    status = esc(plan.get("status"))
+    total_cost = esc(plan.get("total_cost"))
+    lower_bound = esc(plan.get("lower_bound"))
+    scope_complete = plan.get("scope_complete")
+    scope_label = "complete" if scope_complete else "incomplete"
+    badge_color = "#1a7f37" if optimal else "#9a6700"
+    badge_text = "OPTIMAL" if optimal else "NOT PROVEN OPTIMAL"
+    verify_cmd = f"cutproof verify {feed_hint} {plan_hint}"
+
+    rows = []
+    for r in selected:
+        rows.append(
+            "<tr>"
+            f"<td>{esc(r.get('id', ''))}</td>"
+            f"<td>{esc(r.get('type', ''))}</td>"
+            f"<td class='num'>{esc(r.get('cost', ''))}</td>"
+            f"<td class='num'>{esc(r.get('covers_paths', ''))}</td>"
+            "</tr>"
+        )
+    rows_html = (
+        "\n".join(rows) if rows else "<tr><td colspan='4' class='muted'>No cuts selected.</td></tr>"
+    )
+
+    html_out = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cutproof report</title>
+<style>
+  :root { --bg:#f6f8fa; --fg:#1f2328; --muted:#656d76; --line:#d0d7de; --card:#ffffff; --accent:#0969da; }
+  body { margin:0; font:14px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width:980px; margin:24px auto; padding:0 16px; }
+  h1 { margin:0 0 4px 0; font-size:24px; }
+  .sub { color:var(--muted); margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
+  .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.02em; }
+  .v { font-size:20px; font-weight:600; margin-top:2px; }
+  .badge { display:inline-block; padding:4px 10px; border-radius:999px; color:#fff; font-weight:600; font-size:12px; background:__BADGE_COLOR__; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.02em; }
+  tr:last-child td { border-bottom:none; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); }
+  code { background:#eff2f5; padding:2px 6px; border-radius:4px; font-size:12px; }
+  pre { background:#eff2f5; padding:12px; border-radius:6px; overflow:auto; margin:8px 0 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>cutproof report</h1>
+  <div class="sub">Single-file report. No external dependencies.</div>
+
+  <div class="card">
+    <div style="margin-bottom:12px"><span class="badge">__BADGE_TEXT__</span></div>
+    <div class="grid">
+      <div><div class="k">Status</div><div class="v">__STATUS__</div></div>
+      <div><div class="k">Total cost</div><div class="v">__TOTAL_COST__</div></div>
+      <div><div class="k">Lower bound</div><div class="v">__LOWER_BOUND__</div></div>
+      <div><div class="k">Scope</div><div class="v">__SCOPE__</div></div>
+      <div><div class="k">Selected cuts</div><div class="v">__COUNT__</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px 0;font-size:16px;">Selected cuts</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Type</th><th class="num">Cost</th><th class="num">Covers paths</th></tr></thead>
+      <tbody>
+__ROWS__
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px 0;font-size:16px;">Verify this plan</h2>
+    <div class="muted">Run this command to re-check the certificate from scratch:</div>
+    <pre><code>__VERIFY__</code></pre>
+  </div>
+
+  <div class="muted">Generated by cutproof. This file is self-contained.</div>
+</main>
+</body>
+</html>"""
+    html_out = (
+        html_out.replace("__BADGE_COLOR__", badge_color)
+        .replace("__BADGE_TEXT__", esc(badge_text))
+        .replace("__STATUS__", status)
+        .replace("__TOTAL_COST__", total_cost)
+        .replace("__LOWER_BOUND__", lower_bound)
+        .replace("__SCOPE__", esc(scope_label))
+        .replace("__COUNT__", str(len(selected)))
+        .replace("__ROWS__", rows_html)
+        .replace("__VERIFY__", esc(verify_cmd))
+    )
+    return html_out

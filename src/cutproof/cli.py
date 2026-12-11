@@ -148,6 +148,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit 1 if verification has any problem or warning (strict CI mode)",
     )
 
+    report = sub.add_parser("report", help="Render a saved plan as a report")
+    report.add_argument("paths", nargs="*", help="plan.json, or feed.json plan.json")
+    report.add_argument("--feed", metavar="FILE", help="Optional feed JSON for the verify command")
+    report.add_argument("--format", choices=("text", "html", "json"), default="html")
+    report.add_argument("-o", "--output", metavar="FILE", help="Write the report to FILE")
+
     keygen = sub.add_parser("keygen", help="Generate an ed25519 key pair")
     keygen.add_argument("--out", required=True, help="Output directory or base path")
     keygen.add_argument("--name", default="cutproof", help="Key file base name")
@@ -219,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_keygen(args)
         if args.command == "diff":
             return _cmd_diff(args)
+        if args.command == "report":
+            return _cmd_report(args)
         if args.command == "controls":
             return _cmd_controls(args)
     except FeedError as exc:
@@ -630,6 +638,40 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         return 1
     if fail_on == "regression" and (new_rows or worsened):
         return 1
+    return 0
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    # Accept: report plan.json  OR  report feed.json plan.json  (second form gives feed name)
+    paths = list(getattr(args, "paths", []) or [])
+    if len(paths) == 1:
+        plan_path = Path(paths[0])
+        feed_hint = getattr(args, "feed", None) or "feed.json"
+    elif len(paths) == 2:
+        feed_hint = paths[0]
+        plan_path = Path(paths[1])
+    else:
+        print("cutproof report: give plan.json (or feed.json plan.json)", file=sys.stderr)
+        return 2
+    try:
+        plan = loads_feed(plan_path.read_text(encoding="utf-8"), str(plan_path))
+    except (FeedError, OSError) as exc:
+        print(f"cutproof: cannot read plan: {exc}", file=sys.stderr)
+        return 2
+    from .report import render_plan_html, render_solve_from_plan
+
+    fmt = getattr(args, "format", "html")
+    if fmt == "json":
+        content = json.dumps(plan, indent=2, ensure_ascii=False) + "\n"
+    elif fmt == "html":
+        content = render_plan_html(plan, feed_hint=feed_hint, plan_hint=str(plan_path))
+    else:
+        content = render_solve_from_plan(plan)
+    out = getattr(args, "output", None)
+    if out:
+        Path(out).write_text(content, encoding="utf-8")
+    else:
+        sys.stdout.write(content)
     return 0
 
 
