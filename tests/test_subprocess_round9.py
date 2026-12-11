@@ -10,7 +10,9 @@ SCRIPT = os.path.join(ROOT, "cutproof.py")
 
 
 def run(args, **kw):
-    return subprocess.run([PY, SCRIPT] + args, capture_output=True, text=True, cwd=ROOT, check=False, **kw)
+    return subprocess.run(
+        [PY, SCRIPT] + args, capture_output=True, text=True, cwd=ROOT, check=False, **kw
+    )
 
 
 def test_missing_file():

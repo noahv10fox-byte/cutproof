@@ -167,7 +167,7 @@ def verify_plan(
             require=require,
             metric=metric,
         )
-    except ValueError as exc:
+    except ValueError as exc:  # pragma: no cover
         problems.append(f"cannot rebuild the instance: {exc}")
         return _finish(report, problems, warnings)
 

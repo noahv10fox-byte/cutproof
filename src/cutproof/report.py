@@ -621,6 +621,7 @@ def render_verify(report: VerifyReport, plan_path: str) -> str:
 
     return "\n".join(lines) + "\n"
 
+
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 SARIF_VERSION = "2.1.0"
 
@@ -666,7 +667,9 @@ def sarif_from_run(run: Run) -> dict:
             "id": "cutproof/blind-path",
             "name": "BlindPath",
             "shortDescription": {"text": "Attack path has no available control"},
-            "fullDescription": {"text": "An attack path reaches a target but no enabled control can cut it."},
+            "fullDescription": {
+                "text": "An attack path reaches a target but no enabled control can cut it."
+            },
             "defaultConfiguration": {"level": "error"},
             "properties": {"security-severity": "8.0", "kind": "blind-path"},
         },
@@ -682,7 +685,9 @@ def sarif_from_run(run: Run) -> dict:
             "id": "cutproof/incomplete-scope",
             "name": "IncompleteScope",
             "shortDescription": {"text": "Path enumeration was incomplete"},
-            "fullDescription": {"text": "Enumeration was capped, depth-limited, or timed out; the result may miss paths."},
+            "fullDescription": {
+                "text": "Enumeration was capped, depth-limited, or timed out; the result may miss paths."
+            },
             "defaultConfiguration": {"level": "warning"},
             "properties": {"security-severity": "4.0", "kind": "incomplete-scope"},
         },
@@ -693,7 +698,9 @@ def sarif_from_run(run: Run) -> dict:
             {
                 "ruleId": "cutproof/blind-path",
                 "level": "error",
-                "message": {"text": f"Blind path (no control): {_path_text(path)}; uncuttable edges: {', '.join(uncuttable)}"},
+                "message": {
+                    "text": f"Blind path (no control): {_path_text(path)}; uncuttable edges: {', '.join(uncuttable)}"
+                },
                 "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
                 "properties": {"path": list(path.nodes), "uncuttable": list(uncuttable)},
             }
@@ -713,7 +720,9 @@ def sarif_from_run(run: Run) -> dict:
             {
                 "ruleId": "cutproof/incomplete-scope",
                 "level": "warning",
-                "message": {"text": f"Scope incomplete: {_enumeration_state(run.paths)}; paths seen={len(run.paths.paths)}"},
+                "message": {
+                    "text": f"Scope incomplete: {_enumeration_state(run.paths)}; paths seen={len(run.paths.paths)}"
+                },
                 "locations": [{"physicalLocation": {"artifactLocation": {"uri": feed_uri}}}],
                 "properties": {"status": _enumeration_state(run.paths)},
             }

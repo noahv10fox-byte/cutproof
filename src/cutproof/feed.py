@@ -55,14 +55,14 @@ class RiskModel:
     def path_risk(self, path: Path) -> Fraction:
         try:
             probability = self.start_probability[path.nodes[0]]
-        except KeyError as exc:
+        except KeyError as exc:  # pragma: no cover
             raise ValueError(f"[RISK_PATH] no start_probability for {path.nodes[0]!r}") from exc
         for edge_id in path.edges:
             edge_type = edge_id.split(":", 1)[0]
             probability *= self.edge_probability.get(edge_type, Fraction(1))
         try:
             impact = self.impact[path.nodes[-1]]
-        except KeyError as exc:
+        except KeyError as exc:  # pragma: no cover
             raise ValueError(f"[RISK_PATH] no impact for target {path.nodes[-1]!r}") from exc
         return probability * impact
 

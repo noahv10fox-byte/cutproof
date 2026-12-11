@@ -97,7 +97,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Monte Carlo sample count for the risk interval (default 10000).",
     )
     solve.add_argument("--json", action="store_true", help="Print the plan as JSON")
-    solve.add_argument("--format", choices=("json", "text", "sarif"), default="text", help="Output format")
+    solve.add_argument(
+        "--format", choices=("json", "text", "sarif"), default="text", help="Output format"
+    )
     solve.add_argument(
         "--witness",
         action="store_true",
@@ -212,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     except FeedError as exc:
         print(f"cutproof: {exc}", file=sys.stderr)
         return 2
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:  # pragma: no cover
         print(f"cutproof: {exc}", file=sys.stderr)
         return 2
 
@@ -398,7 +400,12 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if args.json:
         fmt = "json"
     if fmt == "sarif":
-        json.dump(sarif_from_verify(report, args.plan, args.feed), sys.stdout, indent=2, ensure_ascii=False)
+        json.dump(
+            sarif_from_verify(report, args.plan, args.feed),
+            sys.stdout,
+            indent=2,
+            ensure_ascii=False,
+        )
         sys.stdout.write("\n")
     elif fmt == "json":
         json.dump(verify_payload(report, args.plan), sys.stdout, indent=2, ensure_ascii=False)

@@ -1,0 +1,21 @@
+name: self-test-action
+on:
+  pull_request:
+    paths:
+      - 'action.yml'
+      - 'examples/**'
+      - '.github/workflows/self-test.yml'
+permissions:
+  security-events: write
+  contents: read
+jobs:
+  self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run cutproof action on example inventory
+        uses: ./
+        with:
+          feed: examples/inventory.json
+      - name: Verify SARIF was produced
+        run: test -s cutproof.sarif
