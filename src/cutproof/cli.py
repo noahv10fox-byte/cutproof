@@ -340,14 +340,20 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             print(f"cutproof: cannot sign plan: {exc}", file=sys.stderr)
             return 2
 
-    if args.output:
-        Path(args.output).write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
     fmt = getattr(args, "format", "text")
     if args.json:
         fmt = "json"
+    if fmt == "sarif":
+        content = json.dumps(sarif_from_run(run), indent=2, ensure_ascii=False) + "\n"
+    elif fmt == "json":
+        content = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    else:
+        content = None
+    if args.output:
+        if content is not None:
+            Path(args.output).write_text(content, encoding="utf-8")
+        else:
+            Path(args.output).write_text(render_solve(run, show_witness=args.witness), encoding="utf-8")
     if fmt == "sarif":
         json.dump(sarif_from_run(run), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
@@ -356,7 +362,6 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         sys.stdout.write("\n")
     else:
         sys.stdout.write(render_solve(run, show_witness=args.witness))
-
     if run.scope_incomplete:
         return 1
     if args.allow_residual:
