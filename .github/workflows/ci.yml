@@ -55,4 +55,4 @@ jobs:
           python -m pytest -q \
             --cov=cutproof \
             --cov-report=term-missing \
-            --cov-fail-under=85
+            --cov-fail-under=88
