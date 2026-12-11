@@ -2,6 +2,19 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.14.0
+
+### Added
+- `solve --fail-on blind|never`: `blind` (default) keeps exit 1 when blind
+  paths remain; `never` exits 0 when the analysis completed, even with blind
+  paths. A capped, depth-limited or timed-out enumeration still exits 1.
+- Action input `fail-on` (default `blind`), passed to `solve` as `--fail-on`.
+
+### Changed
+- `action-e2e.yml` runs the published action with `fail-on: never` on
+  `examples/realistic-network.json`. The action uploads the SARIF itself, with
+  no `continue-on-error`.
+
 ## 0.13.0
 
 ### Added

@@ -27,3 +27,8 @@ def test_action_yml_is_valid_and_has_required_fields():
     # installs from release wheel (not local checkout)
     assert "releases/download" in all_text
     assert "version" in inputs
+    # fail-on decides the exit code; default keeps the old blind-path behaviour
+    assert inputs["fail-on"]["default"] == "blind"
+    solve_steps = [s for s in steps if "solve" in str(s).lower()]
+    assert any("--fail-on" in str(s) for s in solve_steps)
+    assert any("inputs.fail-on" in str(s) for s in solve_steps)

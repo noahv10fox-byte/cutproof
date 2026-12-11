@@ -17,25 +17,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Run published cutproof action
-        id: cutproof
         # examples/realistic-network.json keeps two blind paths that no control
-        # can cut, so `solve` writes the SARIF and then exits 1 by policy. The
-        # action stops there, so the workflow uploads the file itself.
-        continue-on-error: true
-        uses: noahv10fox-byte/cutproof@v0.12.0
+        # can cut. fail-on: never keeps the step at 0 and lets the action upload
+        # the SARIF itself.
+        uses: noahv10fox-byte/cutproof@v0.14.0
         with:
           feed: examples/realistic-network.json
-          version: "0.12.0"
-      - name: Check the SARIF written by the action
-        env:
-          OUTCOME: ${{ steps.cutproof.outcome }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          version: "0.14.0"
+          fail-on: never
+      - name: Check the SARIF written and uploaded by the action
         run: |
-          echo "action outcome: $OUTCOME"
           test -s cutproof.sarif
           python - <<'EOF'
           import json
-          import os
 
           with open("cutproof.sarif", encoding="utf-8") as handle:
               sarif = json.load(handle)
@@ -43,16 +37,5 @@ jobs:
           results = sum(len(run.get("results", [])) for run in runs)
           print(f"SARIF runs: {len(runs)}, results: {results}")
           assert results > 0, "the realistic network has blind paths, so results must not be empty"
-          outcome = os.environ["OUTCOME"]
-          assert outcome in ("success", "failure"), f"unexpected action outcome: {outcome}"
-          if outcome == "failure":
-              print(
-                  "The action returned 1 because two blind paths remain. "
-                  f"See {os.environ['RUN_URL']}."
-              )
+          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.14.0"
           EOF
-      - name: Upload SARIF to code scanning
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: cutproof.sarif
-          category: cutproof-e2e

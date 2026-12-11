@@ -131,6 +131,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit 1 unless the certificate is proven optimal (optimal: true)",
     )
+    solve.add_argument(
+        "--fail-on",
+        choices=("blind", "never"),
+        default="blind",
+        help=(
+            "Exit policy: 'blind' (default) exits 1 when blind paths remain; "
+            "'never' exits 0 when the analysis completed, even with blind paths"
+        ),
+    )
 
     verify = sub.add_parser("verify", help="Recheck a saved plan from scratch")
     verify.add_argument("feed", help="posture + controls JSON")
@@ -438,6 +447,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         return 1
     if getattr(args, "require_optimal", False) and not run.result.optimal:
         return 1
+    if getattr(args, "fail_on", "blind") == "never":
+        return 0
     if args.allow_residual:
         return 0 if run.result.optimal else 1
     return 0 if run.scope_complete else 1
