@@ -2,6 +2,31 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.21.0
+
+### Added
+- `cutproof explain --rule ID`: one sheet per finding rule with the reason, the
+  fix and two runnable cases, one feed that fires the rule and one that does
+  not. `--json` gives the same content as data. An unknown id exits 2 with the
+  list of known ids.
+- `cutproof rules` and `cutproof rules --format json`: the full catalogue of the
+  five finding rules, sorted by id, with id, name, severity, the entity kinds it
+  applies to (`applies_to`; cutproof reads inventories, not source code) and a
+  short description.
+- `tests/test_rules_cli.py` checks both formats, the unknown-id error and the
+  catalogue against the rule ids in the code and in a real SARIF run. A
+  parametrized test runs the two examples of every rule and asserts that one
+  fires and the other does not.
+- `src/cutproof/rules.py` holds the catalogue, the sheets and their examples.
+
+### Changed
+- `verify` now reads the plan as a manifest before it checks it. An empty file,
+  an empty object, a duplicate key, invalid YAML/JSON, a missing
+  `schema_version` and a `schema_version` of another major exit 2 with
+  `[PLAN_MANIFEST]` or `[PLAN_JSON]` and a message that says what to do.
+  `tests/test_plan_manifest.py` has one test per case.
+- Version 0.21.0 in `pyproject.toml` and `__init__.py`.
+
 ## 0.20.0
 
 ### Added

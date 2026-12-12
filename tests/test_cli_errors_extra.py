@@ -67,7 +67,7 @@ def test_verify_non_object_plan():
         with open(p, "w") as f:
             json.dump([1, 2], f)
         r = _run(["verify", feed, p])
-        assert r.returncode == 1
+        assert r.returncode == 2
 
 
 def test_solve_unknown_control_exclude():

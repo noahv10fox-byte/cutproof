@@ -35,6 +35,14 @@ from .report import (
     sarif_from_verify,
     verify_payload,
 )
+from .rules import (
+    catalogue_payload,
+    explain_payload,
+    find_rule,
+    render_catalogue,
+    render_explain,
+    rule_ids,
+)
 
 MAX_PLAN_BYTES = 8 * 1024 * 1024
 
@@ -223,6 +231,13 @@ def build_parser() -> argparse.ArgumentParser:
     controls = sub.add_parser("controls", help="List controls and what they remove")
     controls.add_argument("feed", help="posture + controls JSON")
 
+    rules = sub.add_parser("rules", help="List the finding rules cutproof can report")
+    rules.add_argument("--format", choices=("text", "json"), default="text")
+
+    explain = sub.add_parser("explain", help="Show one finding rule: reason, fix and two examples")
+    explain.add_argument("--rule", required=True, metavar="ID", help="rule id to describe")
+    explain.add_argument("--json", action="store_true", help="Print the same sheet as JSON")
+
     return parser
 
 
@@ -276,6 +291,10 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_report(args)
         if args.command == "controls":
             return _cmd_controls(args)
+        if args.command == "rules":
+            return _cmd_rules(args)
+        if args.command == "explain":
+            return _cmd_explain(args)
     except FeedError as exc:
         print(f"cutproof: {exc}", file=sys.stderr)
         return 2
@@ -554,10 +573,22 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    text = plan_file.read_text(encoding="utf-8")
+    if not text.strip():
+        print(
+            f"cutproof: [PLAN_MANIFEST] {args.plan} is empty; "
+            "write the plan with `cutproof solve -o plan.json`",
+            file=sys.stderr,
+        )
+        return 2
     try:
-        plan = loads_feed(plan_file.read_text(encoding="utf-8"), args.plan)
+        plan = loads_feed(text, args.plan)
     except FeedError as exc:
         print(f"cutproof: [PLAN_JSON] {exc}", file=sys.stderr)
+        return 2
+    manifest_error = plan_manifest_error(plan)
+    if manifest_error:
+        print(f"cutproof: [PLAN_MANIFEST] {manifest_error}", file=sys.stderr)
         return 2
 
     budget = None if args.no_budget else 200_000
@@ -597,6 +628,59 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if getattr(args, "fail_on_verify", False) and (report.problems or report.warnings):
         return 1
     return 0 if report.ok else 1
+
+
+def plan_manifest_error(plan: object) -> str | None:
+    """Why this plan cannot be read as a manifest, or None.
+
+    Runs before verify so a broken or foreign manifest exits 2 with a message
+    that says what to do, not with a half-empty verification report.
+    """
+    if not isinstance(plan, dict):
+        return f"plan must be a JSON object, got {type(plan).__name__}"
+    if not plan:
+        return "plan is empty; write it with `cutproof solve -o plan.json`"
+    version = plan.get("schema_version")
+    if version is None:
+        return "plan has no schema_version; write it with `cutproof solve -o plan.json`"
+    if not isinstance(version, str) or version.count(".") != 1:
+        return f"plan schema_version {version!r} is not a MAJOR.MINOR string"
+    major, minor = version.split(".")
+    wanted = OUTPUT_SCHEMA_VERSION.split(".")
+    if major != wanted[0]:
+        return (
+            f"plan schema_version {version} is major {major}; "
+            f"this cutproof reads major {wanted[0]} "
+            f"({OUTPUT_SCHEMA_VERSION}). Write the plan again with `cutproof solve`."
+        )
+    if not minor.isdigit():
+        return f"plan schema_version {version!r} is not a MAJOR.MINOR string"
+    return None
+
+
+def _cmd_rules(args: argparse.Namespace) -> int:
+    if getattr(args, "format", "text") == "json":
+        json.dump(catalogue_payload(), sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    sys.stdout.write(render_catalogue())
+    return 0
+
+
+def _cmd_explain(args: argparse.Namespace) -> int:
+    rule = find_rule(args.rule)
+    if rule is None:
+        print(
+            f"cutproof: [RULE_ID] unknown rule {args.rule!r}; known rules: {', '.join(rule_ids())}",
+            file=sys.stderr,
+        )
+        return 2
+    if args.json:
+        json.dump(explain_payload(rule), sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
+    sys.stdout.write(render_explain(rule))
+    return 0
 
 
 def _cmd_keygen(args: argparse.Namespace) -> int:
