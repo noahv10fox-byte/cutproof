@@ -40,7 +40,18 @@ runs:
     - name: Install cutproof
       shell: bash
       run: |-
-        pip install "https://github.com/noahv10fox-byte/cutproof/releases/download/v${{ steps.resolve.outputs.version }}/cutproof-${{ steps.resolve.outputs.version }}-py3-none-any.whl"
+        set -euo pipefail
+        VERSION="${{ steps.resolve.outputs.version }}"
+        WHEEL="https://github.com/noahv10fox-byte/cutproof/releases/download/v${VERSION}/cutproof-${VERSION}-py3-none-any.whl"
+        if python -m pip install --disable-pip-version-check "$WHEEL"; then
+          echo "cutproof ${VERSION}: installed from the release wheel ($WHEEL)"
+        else
+          echo "cutproof ${VERSION}: the release wheel is not available; installing from the git tag v${VERSION}" >&2
+          python -m pip install --disable-pip-version-check \
+            "cutproof @ git+https://github.com/noahv10fox-byte/cutproof@v${VERSION}"
+          echo "cutproof ${VERSION}: installed from the git tag v${VERSION}"
+        fi
+        cutproof --version
     - name: Solve
       shell: bash
       run: |-

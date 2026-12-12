@@ -765,7 +765,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.23.0
+      - uses: noahv10fox-byte/cutproof@v0.24.0
         with:
           feed: path/to/feed.json
           fail-on: high
@@ -836,7 +836,7 @@ cutproof solve feed.json --baseline baseline.plan.json -o plan.json
   saved plan. Without `baseline` the step exits `2`.
 
 ```yaml
-      - uses: noahv10fox-byte/cutproof@v0.23.0
+      - uses: noahv10fox-byte/cutproof@v0.24.0
         with:
           feed: path/to/feed.json
           baseline: cutproof.plan.json

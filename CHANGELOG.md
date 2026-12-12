@@ -2,6 +2,27 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.24.0
+
+### Fixed
+- The Action installs the wheel of the release and, when that download fails,
+  falls back to the source at the tag of the same version. The log says which
+  path ran, and the step fails when both fail. Before, a release without a
+  wheel broke the step.
+- `release.yml` publishes the release instead of leaving a draft. With
+  `draft: true` the wheel and the sdist stayed on a draft with an `untagged-…`
+  URL, so `/releases/download/vX/` never served them and `latest` stayed at the
+  last release published by hand. The step now sets `tag_name`,
+  `draft: false` and `make_latest: true`.
+
+### Added
+- `tests/test_action_yml.py` checks both install paths of the Action, that the
+  tag comes from the `version` input, and that there is no bare `|| true`.
+
+### Changed
+- Version 0.24.0 in `pyproject.toml` and `__init__.py`. README and
+  `docs/action.md` use `@v0.24.0`.
+
 ## 0.23.0
 
 ### Added

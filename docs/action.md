@@ -4,8 +4,10 @@ cutproof ships a composite action (`action.yml`) that installs cutproof, runs
 `solve` on an inventory, and uploads the resulting SARIF to GitHub code
 scanning.
 
-The action installs cutproof from the wheel of a GitHub release. It does not
-need a checkout of the cutproof repository.
+The action installs cutproof from the wheel of a GitHub release. If that wheel
+is not there, it installs from the source at the tag of the same version. It
+does not need a checkout of the cutproof repository. The install log says which
+of the two paths it used, and the step fails when both fail.
 
 ## Workflow example
 
@@ -26,10 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run cutproof
-        uses: noahv10fox-byte/cutproof@v0.23.0
+        uses: noahv10fox-byte/cutproof@v0.24.0
         with:
           feed: inventory.json
-          version: "0.23.0"
+          version: "0.24.0"
           fail-on: blind
 ```
 
@@ -66,7 +68,7 @@ and pass it as `baseline` in the next run:
 
 ```yaml
       - name: Run cutproof against the saved baseline
-        uses: noahv10fox-byte/cutproof@v0.23.0
+        uses: noahv10fox-byte/cutproof@v0.24.0
         with:
           feed: inventory.json
           fail-on: never

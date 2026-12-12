@@ -26,9 +26,16 @@ jobs:
           python -c "import sys; sys.path.insert(0, 'src'); from cutproof import __version__; tag = '${{ github.ref_name }}'.lstrip('v'); assert __version__ == tag, f'version {__version__} does not match tag {tag}'"
       - name: Build sdist and wheel
         run: python -m build
-      - name: Attach files to a draft release
+      - name: Publish the release with the sdist and the wheel
+        # draft: true left the files on a draft with an untagged-... URL, so
+        # /releases/download/vX/ never served them and `latest` stayed at the
+        # last release someone published by hand. Publish it here instead, and
+        # point at this tag so the run updates the release of the tag.
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          draft: false
+          make_latest: true
           files: dist/*
           generate_release_notes: true

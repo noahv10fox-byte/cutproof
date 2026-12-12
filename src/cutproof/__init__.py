@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-__version__ = "0.23.0"
+__version__ = "0.24.0"
 
 __all__ = [
     "ControlIndex",
