@@ -2,6 +2,32 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.20.0
+
+### Added
+- `tests/test_fuzz_regressions.py`: Hypothesis fuzz of `parse_feed`, `load_feed`
+  and the `solve`/`validate`/`verify` commands with arbitrary JSON and with a
+  near-valid feed under random mutation. Bad input gives exit code 2 and a
+  clean message, never a traceback. The file also keeps 31 fixed payloads as
+  regression cases.
+- `tests/test_verify_mutations.py`: property "a manipulated plan is never
+  accepted". Remove a control, change a control cost, change the total cost,
+  lower or raise an accepted risk, add a new or unknown control, duplicate a
+  control, drop an accepted path. Each edit keeps the plan hash valid, so the
+  rejection comes from a semantic check.
+- `docs/security-model.md`: threats (manipulated inventory, forged plan,
+  compromised key, resource exhaustion), what the certificate proves and what
+  it leaves to the operator. Linked from the README.
+- CI now runs pytest on `ubuntu-latest` and `windows-latest` for Python 3.11 and
+  3.13, plus Python 3.9 on `ubuntu-22.04`.
+
+### Changed
+- `verify` now rejects a plan whose selected control lists a cost that differs
+  from the feed. Before, only the total cost was compared. Found by the
+  mutation property test.
+- Version 0.20.0 in `pyproject.toml`, `__init__.py`, `docs/action.md` and the
+  action e2e workflow.
+
 ## 0.19.0
 
 ### Added

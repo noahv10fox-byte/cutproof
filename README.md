@@ -714,6 +714,11 @@ Accounts make up most of these inventories; hosts, shares and controls stay fixe
   16 MB, enumeración completa de grafos densos); el parser rechaza los límites
   duros y los topes acotan el resto.
 
+Threats, guarantees and the parts cutproof leaves to you are in
+[docs/security-model.md](docs/security-model.md): manipulated inventory, forged
+plan and compromised key. / Amenazas, garantías y lo que queda en tu lado están
+en [docs/security-model.md](docs/security-model.md).
+
 ## GitHub integration (SARIF)
 
 cutproof can emit SARIF 2.1.0 for GitHub code scanning:

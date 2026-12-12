@@ -20,10 +20,10 @@ jobs:
         # examples/realistic-network.json keeps two blind paths that no control
         # can cut. fail-on: never keeps the step at 0 and lets the action upload
         # the SARIF itself.
-        uses: noahv10fox-byte/cutproof@v0.19.0
+        uses: noahv10fox-byte/cutproof@v0.20.0
         with:
           feed: examples/realistic-network.json
-          version: "0.19.0"
+          version: "0.20.0"
           fail-on: never
       - name: Check the SARIF written and uploaded by the action
         run: |
@@ -38,5 +38,5 @@ jobs:
           results = sum(len(run.get("results", [])) for run in runs)
           print(f"SARIF runs: {len(runs)}, results: {results}")
           assert results > 0, "the realistic network has blind paths, so results must not be empty"
-          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.19.0"
+          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.20.0"
           EOF

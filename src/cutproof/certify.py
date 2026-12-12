@@ -351,11 +351,13 @@ def _parse_selected(
         problems.append("plan.selected must be a list")
         return set(), []
     ids: list[str] = []
+    rows: dict[str, dict] = {}
     for entry in raw:
         if isinstance(entry, str):
             ids.append(entry)
         elif isinstance(entry, dict) and isinstance(entry.get("id"), str):
             ids.append(entry["id"])
+            rows.setdefault(entry["id"], entry)
         else:
             problems.append(f"plan.selected entry is not a control id: {entry!r}")
     if len(set(ids)) != len(ids):
@@ -374,6 +376,12 @@ def _parse_selected(
         elif control_id not in catalog_ids:
             problems.append(f"selected control {control_id!r} is disabled")
         else:
+            claimed_cost = rows.get(control_id, {}).get("cost")
+            if claimed_cost is not None and claimed_cost != control.cost:
+                problems.append(
+                    f"selected control {control_id!r} lists cost {claimed_cost}, "
+                    f"the feed says {control.cost}"
+                )
             selected.append(control)
     return set(ids), selected
 
