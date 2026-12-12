@@ -713,36 +713,6 @@ def _solve_dependencies(
             rem &= ~covered
         return picked, total
 
-    def clean(selection: list[int]) -> list[int]:
-        selected = selected0
-        for control in selection:
-            selected |= 1 << control
-        changed = True
-        while changed:
-            changed = False
-            for control in sorted(selection, key=lambda c: (-costs[c], control_ids[c])):
-                if selected0 >> control & 1:
-                    continue
-                others = selected & ~(1 << control)
-                covered = 0
-                bits = others
-                while bits:
-                    bit = bits & -bits
-                    covered |= cov[bit.bit_length() - 1]
-                    bits ^= bit
-                if covered == universe:
-                    # Do not remove a control that a remaining control requires.
-                    if any(
-                        control in requirements[other]
-                        for other in _bits(selected & ~(1 << control))
-                    ):
-                        continue
-                    selected = others
-                    selection.remove(control)
-                    changed = True
-                    break
-        return selection
-
     greedy_choice, greedy_cost = greedy(remaining)
     if not greedy_choice and remaining:
         return InstanceResult(
@@ -1171,7 +1141,8 @@ def solve_feed(
         } == base_sel
 
     if uncertainty is not None and metric == "risk" and run.accepted:
-        rng = random.Random(seed)
+        # Seeded simulation for the risk interval, not cryptography.
+        rng = random.Random(seed)  # nosec B311
         u = uncertainty
         path_bases = []
         for path, risk in run.accepted:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cutproof"
-version = "0.17.0"
+version = "0.18.0"
 description = "Exact minimum-cost attack-path cuts with a verifiable optimality certificate."
 readme = "README.md"
 license = { text = "MIT" }
@@ -48,6 +48,7 @@ dev = [
 ]
 ilp = ["pulp>=2.8"]
 sign = ["cryptography>=41"]
+security = ["bandit>=1.7", "pip-audit>=2.7"]
 
 [project.scripts]
 cutproof = "cutproof.cli:main"

@@ -3,7 +3,7 @@
 **The cheapest set of changes that closes every attack path in the enumerated scope. With a proof.**
 
 [![CI](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -542,7 +542,7 @@ The example in `examples/posture.json` is fictional and contains one deliberate 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest
-python -m pytest --cov=cutproof --cov-fail-under=91
+python -m pytest --cov=cutproof --cov-fail-under=92
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy
@@ -558,7 +558,7 @@ The suite includes:
 * A test that `certify.py` has no import of the solver.
 * The greedy comparison from the section above.
 
-CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with a 91% coverage floor on Python 3.9, 3.11 and 3.13. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with a 92% coverage floor on Python 3.9, 3.11 and 3.13. A separate `security` job runs `bandit` on `src/cutproof` and `pip-audit` on the installed dependencies. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Dependabot opens weekly pull requests for both `pip` and `github-actions`.
 
 Layout:
 
@@ -667,6 +667,18 @@ Measured on: Intel64 Family 6 Model 151, AMD64, Windows, Python 3.10.11. Graphs 
 
 The bottleneck is path enumeration, not the solver. Dense graphs explode the number of simple paths; the caps keep it bounded and report `scope_incomplete`. Time stays under 5 s; growth is roughly linear in the capped range.
 
+## Large inventories / Inventarios grandes
+
+`bench/bench_large.py` builds synthetic inventories with 1k, 10k and 50k nodes. The full table is in [`bench/RESULTS.md`](bench/RESULTS.md).
+
+| Nodes | Controls | Paths | Time (s) | Peak memory (MB) |
+|---:|---:|---:|---:|---:|
+| 1,000 | 25 | 200 | 0.02 | 0.6 |
+| 10,000 | 250 | 2,000 | 1.65 | 6.1 |
+| 50,000 | 250 | 2,000 | 1.71 | 8.8 |
+
+Accounts make up most of these inventories; hosts, shares and controls stay fixed. Between 10k and 50k nodes the time and the memory barely change, because the path cap and the control count set the work, not the node count. To stress the solver, add controls and paths, not nodes.
+
 ## Using cutproof in client CI / Uso en la CI del cliente
 
 ```yaml
@@ -684,6 +696,16 @@ The bottleneck is path enumeration, not the solver. Dense graphs explode the num
 - Risk inputs are estimates; the interval reflects input uncertainty, not model
   error. Blind (uncuttable) paths are reported, never silently accepted.
 - Verification confirms integrity, not authenticity, unless `--pubkey` is given.
+- Target size: inventories up to about 50k nodes and 500 controls, with the
+  default 2000-path cap. cutproof does not pursue larger sizes: it does not
+  target 250k+ node inventories, feeds over 16 MB, or a complete enumeration
+  of dense graphs. The parser rejects the hard limits (500 controls, 250k
+  entities, 16 MB) and the caps keep every other run bounded. No run is
+  promised to finish inside a fixed time on a dense graph. / Tamaño objetivo:
+  inventarios de hasta unos 50k nodos y 500 controles, con el tope de 2000
+  caminos. No se persiguen tamaños mayores (250k+ nodos, feeds de más de
+  16 MB, enumeración completa de grafos densos); el parser rechaza los límites
+  duros y los topes acotan el resto.
 
 ## GitHub integration (SARIF)
 
@@ -707,7 +729,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.17.0
+      - uses: noahv10fox-byte/cutproof@v0.18.0
         with:
           feed: path/to/feed.json
 ```
@@ -738,7 +760,7 @@ cutproof solve feed.json --baseline baseline.plan.json -o plan.json
   saved plan. Without `baseline` the step exits `2`.
 
 ```yaml
-      - uses: noahv10fox-byte/cutproof@v0.17.0
+      - uses: noahv10fox-byte/cutproof@v0.18.0
         with:
           feed: path/to/feed.json
           baseline: cutproof.plan.json

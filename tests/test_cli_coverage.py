@@ -158,4 +158,4 @@ def test_diff_text_output():
 def test_version_flag():
     r = _run(["--version"])
     assert r.returncode == 0
-    assert "0.17.0" in r.stdout
+    assert "0.18.0" in r.stdout

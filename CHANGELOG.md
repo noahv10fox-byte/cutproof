@@ -2,6 +2,37 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.18.0
+
+### Added
+- `tests/test_solver_edges.py` and `tests/test_certify_gaps.py`: real cases for
+  the weak spots of `solver.py` and `certify.py`. Empty graph, dependency cycle,
+  a control that cannot require itself, a repeated or already-blocked control,
+  zero-cost controls, a plan without paths, certificate tampering, accepted-risk
+  entries that do not parse, a PEM key, a non-ed25519 key and a missing
+  `cryptography` install.
+- `tests/test_solve_properties.py`: Hypothesis properties over `solve`. No
+  enumerated path survives the cut, the total cost is the sum of the chosen
+  controls, the cost does not depend on the input order (plain and with
+  dependencies), the result is deterministic, and the same seed gives the same
+  Monte Carlo percentiles.
+- `bench/bench_large.py` and `bench/RESULTS.md`: synthetic inventories of 1k,
+  10k and 50k nodes with wall-clock time and `tracemalloc` peak memory.
+- CI job `security`: `bandit` on `src/cutproof` and `pip-audit` on the installed
+  dependencies. A `security` optional dependency group installs both.
+- README: the target inventory size and the sizes that cutproof does not
+  pursue.
+
+### Changed
+- Coverage 91.4 % -> 95.2 % (branch coverage, measured on Windows). Certify is
+  97 %, solver 94 %. The CI floor is now 92 %.
+- Removed the unused `clean` helper in the dependency solver path. It was never
+  called.
+- The seeded Monte Carlo generator carries a `# nosec B311` note: it is a
+  simulation, not cryptography.
+- Version 0.18.0 in `pyproject.toml`, `__init__.py`, `docs/action.md` and the
+  action e2e workflow. Dependabot already covered `pip` and `github-actions`.
+
 ## 0.17.0
 
 ### Added
