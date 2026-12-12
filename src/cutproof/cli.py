@@ -201,8 +201,12 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument("plan_a", help="first inventory or plan JSON")
     diff.add_argument("plan_b", help="second inventory or plan JSON")
     diff.add_argument(
-        "--format", choices=("text", "json", "md"), default="text", help="Output format"
+        "--format",
+        choices=("text", "json", "md", "markdown"),
+        default="text",
+        help="Output format (md and markdown are the same)",
     )
+    diff.add_argument("--out", metavar="FILE", help="Write the diff to FILE instead of stdout")
     diff.add_argument(
         "--fail-on",
         choices=("new", "regression"),
@@ -635,7 +639,22 @@ def _is_inventory(data: object) -> bool:
     return isinstance(data, dict) and ("accounts" in data or "controls" in data)
 
 
-def _inventory_diff(old_path: str, new_path: str, old_data: dict, new_data: dict, fmt: str) -> int:
+def _write_output(text: str, out: str | None) -> None:
+    """Write the rendered diff to FILE when given, else to stdout."""
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+
+
+def _inventory_diff(
+    old_path: str,
+    new_path: str,
+    old_data: dict,
+    new_data: dict,
+    fmt: str,
+    out: str | None = None,
+) -> int:
     from .feed import parse_feed
     from .solver import solve_feed
 
@@ -714,38 +733,41 @@ def _inventory_diff(old_path: str, new_path: str, old_data: dict, new_data: dict
     if fmt == "json":
         import json as _j
 
-        _j.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
-        sys.stdout.write("\n")
-    elif fmt == "md":
+        text = _j.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    elif fmt in ("md", "markdown"):
         from .report import render_inventory_diff_md
 
-        sys.stdout.write(render_inventory_diff_md(payload))
+        text = render_inventory_diff_md(payload)
     else:
-        print("CUTPROOF — diff (inventories)")
-        print("=" * 78)
-        print(f"old      : {old_path}")
-        print(f"new      : {new_path}")
-        print(f"controls added   : {len(added)} " + ", ".join(added))
-        print(f"controls removed : {len(removed)} " + ", ".join(removed))
-        print(f"controls cost changed : {len(cost_changed)}")
+        lines = [
+            "CUTPROOF — diff (inventories)",
+            "=" * 78,
+            f"old      : {old_path}",
+            f"new      : {new_path}",
+            f"controls added   : {len(added)} " + ", ".join(added),
+            f"controls removed : {len(removed)} " + ", ".join(removed),
+            f"controls cost changed : {len(cost_changed)}",
+        ]
         for row in cost_changed:
-            print(f"  ~ {row['id']}: {row['before']} -> {row['after']}")
-        print(f"cost before : {cost_before}")
-        print(f"cost after  : {cost_after}")
+            lines.append(f"  ~ {row['id']}: {row['before']} -> {row['after']}")
+        lines.append(f"cost before : {cost_before}")
+        lines.append(f"cost after  : {cost_after}")
         if cost_delta is not None:
-            print(f"cost delta  : {cost_delta:+.6g}")
-        print(f"optimal before : {old_run.result.optimal}")
-        print(f"optimal after  : {new_run.result.optimal}")
-        print(f"routes before  : {len(old_run.paths.paths)}")
-        print(f"routes after   : {len(new_run.paths.paths)}")
-        print(f"routes opened  : {len(opened)}")
+            lines.append(f"cost delta  : {cost_delta:+.6g}")
+        lines.append(f"optimal before : {old_run.result.optimal}")
+        lines.append(f"optimal after  : {new_run.result.optimal}")
+        lines.append(f"routes before  : {len(old_run.paths.paths)}")
+        lines.append(f"routes after   : {len(new_run.paths.paths)}")
+        lines.append(f"routes opened  : {len(opened)}")
         for p in opened[:10]:
-            print("  + " + " -> ".join(p))
-        print(f"routes closed  : {len(closed)}")
+            lines.append("  + " + " -> ".join(p))
+        lines.append(f"routes closed  : {len(closed)}")
         for p in closed[:10]:
-            print("  - " + " -> ".join(p))
-        print("cuts before : " + ", ".join(payload["cuts_before"]))
-        print("cuts after  : " + ", ".join(payload["cuts_after"]))
+            lines.append("  - " + " -> ".join(p))
+        lines.append("cuts before : " + ", ".join(payload["cuts_before"]))
+        lines.append("cuts after  : " + ", ".join(payload["cuts_after"]))
+        text = "\n".join(lines) + "\n"
+    _write_output(text, out)
     return 0
 
 
@@ -757,7 +779,14 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     threshold = float(getattr(args, "risk_delta", 0.0) or 0.0)
 
     if _is_inventory(a) and _is_inventory(b):
-        return _inventory_diff(args.plan_a, args.plan_b, a, b, getattr(args, "format", "text"))
+        return _inventory_diff(
+            args.plan_a,
+            args.plan_b,
+            a,
+            b,
+            getattr(args, "format", "text"),
+            getattr(args, "out", None),
+        )
 
     def findings(plan):
         out = {}
@@ -868,12 +897,12 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     }
 
     fmt = getattr(args, "format", "text")
+    lines: list[str] = []
     if fmt == "json":
         import json as _j
 
-        _j.dump(payload, sys.stdout, indent=2, ensure_ascii=False)
-        sys.stdout.write("\n")
-    elif fmt == "md":
+        text = _j.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    elif fmt in ("md", "markdown"):
         lines = [
             "# cutproof diff (plans)",
             "",
@@ -903,45 +932,54 @@ def _cmd_diff(args: argparse.Namespace) -> int:
             )
         if not (new_rows or resolved_rows or changed):
             lines.append("| (none) | | | |")
+        added_text = ", ".join(str(x) for x in cuts_added) or "none"
+        removed_text = ", ".join(str(x) for x in cuts_removed) or "none"
         lines += [
             "",
             "## Cuts",
             "",
-            f"- Added: {', '.join(str(x) for x in cuts_added) or 'none'}",
-            f"- Removed: {', '.join(str(x) for x in cuts_removed) or 'none'}",
+            f"- Added: {added_text}",
+            f"- Removed: {removed_text}",
             "",
         ]
-        sys.stdout.write("\n".join(lines))
+        text = "\n".join(lines) + "\n"
     else:
-        print("CUTPROOF — diff")
-        print("=" * 78)
-        print(f"new      : {len(new_rows)}")
+        lines = [
+            "CUTPROOF — diff",
+            "=" * 78,
+            f"new      : {len(new_rows)}",
+        ]
         for row in new_rows:
-            print(f"  + [{row['target']}] " + " -> ".join(row["path"]))
-        print(f"resolved : {len(resolved_rows)}")
+            lines.append(f"  + [{row['target']}] " + " -> ".join(row["path"]))
+        lines.append(f"resolved : {len(resolved_rows)}")
         for row in resolved_rows:
-            print(f"  - [{row['target']}] " + " -> ".join(row["path"]))
-        print(f"changed  : {len(changed)} (threshold {threshold})")
+            lines.append(f"  - [{row['target']}] " + " -> ".join(row["path"]))
+        lines.append(f"changed  : {len(changed)} (threshold {threshold})")
         for row in changed:
             d = row.get("delta")
             suf = f" ({d:+.2f})" if isinstance(d, (int, float)) else ""
-            print(
+            lines.append(
                 f"  ~ [{row['target']}] {' -> '.join(row['path'])}: {row['from']} -> {row['to']}{suf}"
             )
-        print(
+        lines.append(
             "by type (new):      "
             + (", ".join(f"{k}={v}" for k, v in by_type_payload["new"].items()) or "none")
         )
-        print(
+        lines.append(
             "by type (resolved): "
             + (", ".join(f"{k}={v}" for k, v in by_type_payload["resolved"].items()) or "none")
         )
-        print(f"cuts added   : {len(cuts_added)} " + ", ".join(str(x) for x in cuts_added))
-        print(f"cuts removed : {len(cuts_removed)} " + ", ".join(str(x) for x in cuts_removed))
+        lines.append(f"cuts added   : {len(cuts_added)} " + ", ".join(str(x) for x in cuts_added))
+        lines.append(
+            f"cuts removed : {len(cuts_removed)} " + ", ".join(str(x) for x in cuts_removed)
+        )
         if cost_change is not None:
-            print(f"cost change  : {cost_change:+.6g} (a={cost_a} b={cost_b})")
+            lines.append(f"cost change  : {cost_change:+.6g} (a={cost_a} b={cost_b})")
         else:
-            print(f"cost change  : unknown (a={cost_a} b={cost_b})")
+            lines.append(f"cost change  : unknown (a={cost_a} b={cost_b})")
+        text = "\n".join(lines) + "\n"
+
+    _write_output(text, getattr(args, "out", None))
 
     fail_on = getattr(args, "fail_on", None)
     if fail_on == "new" and new_rows:

@@ -2,6 +2,33 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.19.0
+
+### Added
+- `cutproof diff --format markdown` (alias `md`) for both inventory diffs and
+  plan diffs.
+- `cutproof diff --out FILE` writes the diff to a file instead of stdout, for
+  text, JSON and Markdown. `--fail-on` keeps working with `--out`.
+- `tests/test_paths_edges.py`: `PathSet` length and flag combinations, a graph
+  cycle, the hard cap and depth limit errors, a depth-limited chain, a truncated
+  enumeration and the dominance filter.
+- `tests/test_validator_edges.py`: every `_typename` branch, the `null` type, an
+  external `$ref`, a `$ref` to a non-object, `properties`/`items` that are not
+  objects, an unknown type keyword, and the schema fallback plus the
+  `FileNotFoundError` path.
+- `tests/test_html_contrast.py`: WCAG 2.x contrast for every text/background
+  pair of the `light` and `dark` palettes, including the badge. All pairs pass
+  4.5:1, so no colour changed.
+- `docs/architecture.md`: Mermaid flow from feed to `solve`, `verify`,
+  `report`/SARIF and `diff`, plus what the certificate guarantees and what it
+  does not.
+
+### Changed
+- Coverage 94.8 % -> 95.5 % (branch coverage, measured on Windows). `paths.py`
+  is 93 %, `validator.py` 98 %. The CI floor is now 93 %.
+- Version 0.19.0 in `pyproject.toml`, `__init__.py`, `docs/action.md`, README and
+  the action e2e workflow.
+
 ## 0.18.0
 
 ### Added

@@ -542,7 +542,7 @@ The example in `examples/posture.json` is fictional and contains one deliberate 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest
-python -m pytest --cov=cutproof --cov-fail-under=92
+python -m pytest --cov=cutproof --cov-fail-under=93
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy
@@ -558,7 +558,7 @@ The suite includes:
 * A test that `certify.py` has no import of the solver.
 * The greedy comparison from the section above.
 
-CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with a 92% coverage floor on Python 3.9, 3.11 and 3.13. A separate `security` job runs `bandit` on `src/cutproof` and `pip-audit` on the installed dependencies. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Dependabot opens weekly pull requests for both `pip` and `github-actions`.
+CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with a 93% coverage floor on Python 3.9, 3.11 and 3.13. A separate `security` job runs `bandit` on `src/cutproof` and `pip-audit` on the installed dependencies. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Dependabot opens weekly pull requests for both `pip` and `github-actions`.
 
 Layout:
 
@@ -652,6 +652,13 @@ python cutproof.py diff plan_a.json plan_b.json --format json
 - `--risk-delta N`: a risk change only counts when |delta| > N.
 - `--fail-on regression`: fails when findings worsen, not only when new ones appear.
 - The report shows counts by finding type (target) for new and resolved findings.
+- `--format markdown` (alias `md`) prints a table you can paste into a pull
+  request or a ticket. `--out FILE` writes the diff to a file instead of stdout,
+  for any format.
+
+```bash
+python cutproof.py diff old.json new.json --format markdown --out diff.md
+```
 
 ## Dense benchmark / Banco denso
 
@@ -729,7 +736,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.18.0
+      - uses: noahv10fox-byte/cutproof@v0.19.0
         with:
           feed: path/to/feed.json
 ```
@@ -760,7 +767,7 @@ cutproof solve feed.json --baseline baseline.plan.json -o plan.json
   saved plan. Without `baseline` the step exits `2`.
 
 ```yaml
-      - uses: noahv10fox-byte/cutproof@v0.18.0
+      - uses: noahv10fox-byte/cutproof@v0.19.0
         with:
           feed: path/to/feed.json
           baseline: cutproof.plan.json

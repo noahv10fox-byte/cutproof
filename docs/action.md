@@ -26,10 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run cutproof
-        uses: noahv10fox-byte/cutproof@v0.18.0
+        uses: noahv10fox-byte/cutproof@v0.19.0
         with:
           feed: inventory.json
-          version: "0.18.0"
+          version: "0.19.0"
           fail-on: blind
 ```
 
@@ -60,7 +60,7 @@ and pass it as `baseline` in the next run:
 
 ```yaml
       - name: Run cutproof against the saved baseline
-        uses: noahv10fox-byte/cutproof@v0.18.0
+        uses: noahv10fox-byte/cutproof@v0.19.0
         with:
           feed: inventory.json
           fail-on: never
