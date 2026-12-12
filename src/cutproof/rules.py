@@ -14,6 +14,11 @@ from dataclasses import dataclass
 
 from .certify import OUTPUT_SCHEMA_VERSION
 
+SEVERITY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+
+# `verify` findings are either a problem or a warning; this is their severity.
+VERIFY_FINDING_SEVERITY = {"problem": "high", "warning": "low"}
+
 PLAN_EDITS = {
     "total_cost": "set total_cost to a smaller value, so the plan hash no longer matches",
     "drop_fingerprint": "delete the fingerprint object, so drift cannot be checked",
@@ -328,6 +333,76 @@ def render_explain(rule: Rule) -> str:
         *_example_lines(rule.clean),
     ]
     return "\n".join(lines) + "\n"
+
+
+def verify_findings_at_or_above(problems: bool, warnings: bool, threshold: str) -> bool:
+    """True when a verify finding has this severity or a higher one."""
+    rank = SEVERITY_RANK[threshold]
+    if problems and SEVERITY_RANK[VERIFY_FINDING_SEVERITY["problem"]] >= rank:
+        return True
+    return bool(warnings and SEVERITY_RANK[VERIFY_FINDING_SEVERITY["warning"]] >= rank)
+
+
+def _markdown_example(example: Example) -> list[str]:
+    lines = ["```bash", example.command, "```", ""]
+    if example.plan_edit is not None:
+        lines.append(f"Then {PLAN_EDITS[example.plan_edit]}.")
+        lines.append("")
+    lines.extend(["```json", json.dumps(example.feed, indent=2, ensure_ascii=False), "```"])
+    return lines
+
+
+def render_markdown() -> str:
+    """The catalogue as Markdown; ``docs/rules.md`` must match this text."""
+    lines = [
+        "# Finding rules",
+        "",
+        "This page is generated from `src/cutproof/rules.py`. Do not edit it by",
+        "hand: regenerate it with",
+        "",
+        "```console",
+        "cutproof rules --format markdown > docs/rules.md",
+        "```",
+        "",
+        "cutproof reads inventories, not source code, so `applies to` names the",
+        "entity kinds a rule can fire on.",
+        "",
+        "| Rule | Severity | Applies to |",
+        "| --- | --- | --- |",
+    ]
+    for rule in sorted(RULES, key=lambda item: item.id):
+        lines.append(f"| `{rule.id}` | {rule.severity} | {', '.join(rule.applies_to)} |")
+    lines.append("")
+    for rule in sorted(RULES, key=lambda item: item.id):
+        lines.extend(
+            [
+                f"## `{rule.id}`",
+                "",
+                f"- **Name:** {rule.name}",
+                f"- **Severity:** {rule.severity}",
+                f"- **Applies to:** {', '.join(rule.applies_to)}",
+                "",
+                rule.summary,
+                "",
+                "### Why it fires",
+                "",
+                rule.reason,
+                "",
+                "### How to fix it",
+                "",
+                rule.remediation,
+                "",
+                "### Example that triggers it",
+                "",
+                *_markdown_example(rule.trigger),
+                "",
+                "### Example that does not trigger it",
+                "",
+                *_markdown_example(rule.clean),
+                "",
+            ]
+        )
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def render_catalogue() -> str:

@@ -2,6 +2,27 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.22.0
+
+### Added
+- `cutproof rules --format markdown` writes the catalogue as Markdown, and
+  `docs/rules.md` is that output: a section per rule with id, severity, entity
+  kinds, the reason, the fix and the two examples. `tests/test_rules_markdown.py`
+  fails when the file and the command disagree and names the command to
+  regenerate it.
+- `cutproof verify --fail-on {low,medium,high,critical}`: exit `1` only when a
+  finding reaches the threshold. A verification problem counts as `high`, a
+  warning as `low`. Without the flag the verdict is unchanged.
+- `tests/test_verify_fail_on.py`: the four thresholds against a problem, a
+  warning, an unsigned plan and a signed plan with no finding.
+- README: `explain --rule`, `rules --format json`, the plan manifest errors of
+  `verify`, `--fail-on` and a table of exit codes with one example each.
+
+### Changed
+- The README said `schema_version` and `format` are both `2`. The plan carries
+  `schema_version: "1.0"` and `format: 2`; the text now matches the code.
+- Version 0.22.0 in `pyproject.toml` and `__init__.py`.
+
 ## 0.21.0
 
 ### Added

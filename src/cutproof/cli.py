@@ -41,7 +41,9 @@ from .rules import (
     find_rule,
     render_catalogue,
     render_explain,
+    render_markdown,
     rule_ids,
+    verify_findings_at_or_above,
 )
 
 MAX_PLAN_BYTES = 8 * 1024 * 1024
@@ -188,6 +190,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Exit 1 if verification has any problem or warning (strict CI mode)",
     )
+    verify.add_argument(
+        "--fail-on",
+        choices=("low", "medium", "high", "critical"),
+        default=None,
+        metavar="LEVEL",
+        help=(
+            "Exit 1 only when a finding has this severity or a higher one; "
+            "without it, a failed verification exits 1"
+        ),
+    )
 
     report = sub.add_parser("report", help="Render a saved plan as a report")
     report.add_argument("paths", nargs="*", help="plan.json, or feed.json plan.json")
@@ -232,7 +244,7 @@ def build_parser() -> argparse.ArgumentParser:
     controls.add_argument("feed", help="posture + controls JSON")
 
     rules = sub.add_parser("rules", help="List the finding rules cutproof can report")
-    rules.add_argument("--format", choices=("text", "json"), default="text")
+    rules.add_argument("--format", choices=("text", "json", "markdown"), default="text")
 
     explain = sub.add_parser("explain", help="Show one finding rule: reason, fix and two examples")
     explain.add_argument("--rule", required=True, metavar="ID", help="rule id to describe")
@@ -621,10 +633,11 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             return 2
         if report.signature_state == "invalid":
             return 3
-        if report.signature_state == "ok":
-            if getattr(args, "fail_on_verify", False) and (report.problems or report.warnings):
-                return 1
-            return 0 if report.ok else 1
+    threshold = getattr(args, "fail_on", None)
+    if threshold:
+        if verify_findings_at_or_above(bool(report.problems), bool(report.warnings), threshold):
+            return 1
+        return 0
     if getattr(args, "fail_on_verify", False) and (report.problems or report.warnings):
         return 1
     return 0 if report.ok else 1
@@ -659,9 +672,13 @@ def plan_manifest_error(plan: object) -> str | None:
 
 
 def _cmd_rules(args: argparse.Namespace) -> int:
-    if getattr(args, "format", "text") == "json":
+    fmt = getattr(args, "format", "text")
+    if fmt == "json":
         json.dump(catalogue_payload(), sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
+        return 0
+    if fmt == "markdown":
+        sys.stdout.write(render_markdown())
         return 0
     sys.stdout.write(render_catalogue())
     return 0

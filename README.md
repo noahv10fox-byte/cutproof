@@ -391,7 +391,7 @@ optimality  : confirmed (dual bound) (optimum: 16)
 
 It checks:
 
-1. **Schema**: `schema_version` and `format` are both `2`.
+1. **Schema**: `schema_version` is `"1.0"` and `format` is `2`.
 2. **Feed hash**: SHA-256 of the canonical feed JSON matches `feed_sha256`.
 3. **Plan hash**: SHA-256 of the plan body (without `plan_sha256`) matches; an edited plan fails.
 4. **Scope**: the path count and caps match; a complete-scope claim over a capped or timed-out enumeration fails.
@@ -405,13 +405,37 @@ The verifier needs no third-party packages and no solver import. Its instance bu
 
 The plan includes `feed_sha256`, `plan_sha256` and `schema_version`. Hashes are integrity checks, not signatures: anyone can recompute them after an edit. Use a signed release if you need authorship.
 
-Exit codes:
+`verify` reads the plan as a manifest before it starts. An empty file, an empty
+object, a duplicate key, text that is not JSON (YAML, for example), a missing
+`schema_version` and a `schema_version` of another major exit `2` with
+`[PLAN_MANIFEST]` or `[PLAN_JSON]` and a message that says what to do. /
+`verify` lee el plan como manifiesto antes de empezar: fichero vacío, objeto
+vacío, clave duplicada, texto que no es JSON, `schema_version` ausente o de otro
+major salen con `2` y un mensaje que dice qué hacer.
 
-| Code | Meaning |
-| ---: | --- |
-| `0` | verified / solved as claimed |
-| `1` | verification failed, not proven, or the scope is incomplete |
-| `2` | bad feed, bad arguments, missing file, unsafe plan file |
+### `--fail-on LEVEL`
+
+By default the verdict decides: `0` when the plan verifies, `1` when it does
+not. `--fail-on` replaces that with a severity threshold:
+
+| Finding | Severity |
+| --- | --- |
+| a verification problem, for example a plan that claims a cost it does not have | `high` |
+| a verification warning, for example `sin firma: solo integridad` | `low` |
+
+So `--fail-on high` exits `1` only for a problem. No finding is `critical` today,
+so `--fail-on critical` never triggers on its own. An unsigned plan always
+carries the low warning `sin firma: solo integridad`, so `--fail-on low` fails
+for it; sign the plan to clear it. `--fail-on` and `--fail-on-verify` do not
+combine: when `--fail-on` is given, only its threshold decides. / Con
+`--fail-on` solo decide el umbral. Un plan sin firma siempre tiene el aviso
+`sin firma: solo integridad`, que es `low`.
+
+```bash
+cutproof verify examples/posture.json plan.json --fail-on high
+```
+
+The exit codes of every command are listed in [Exit codes](#exit-codes--códigos-de-salida).
 
 ---
 
@@ -423,7 +447,7 @@ Exit codes:
 {
   "tool": "cutproof",
   "format": 2,
-  "schema_version": 2,
+  "schema_version": "1.0",
   "fingerprint": "e59dd1e5c84c9af9e8412f17e014c5020c70ba7f5d4534e009a19203b9c0145d",
   "feed_sha256": "8c29c163e37e2b7184091d8e775947ff01468cbc9e159cb1436a97d6c97b892e",
   "settings": {
@@ -748,6 +772,32 @@ jobs:
 
 The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.
 
+## Finding rules / Reglas de hallazgo
+
+Every finding cutproof can report has a rule id, the same id that appears in
+the SARIF output. There are five:
+
+```bash
+cutproof rules                  # one line per rule, sorted by id
+cutproof rules --format json    # id, name, severity, applies_to, summary
+cutproof rules --format markdown > docs/rules.md   # regenerate the doc
+```
+
+`explain` gives the full sheet of one rule: why it fires, how to fix it, and two
+feeds, one that fires the rule and one that does not.
+
+```bash
+cutproof explain --rule cutproof/blind-path
+cutproof explain --rule cutproof/blind-path --json
+```
+
+An unknown id exits `2` and prints the known ids. The catalogue is generated
+from `src/cutproof/rules.py`; the full page is [docs/rules.md](docs/rules.md)
+and a test fails when the page and the command disagree. cutproof reads
+inventories, not source code, so `applies_to` names the entity kinds (path,
+control, host, plan) and not programming languages. / Cada hallazgo tiene su
+regla y las cinco están en [docs/rules.md](docs/rules.md).
+
 ## Baseline y regresiones / Baseline and regressions
 
 A plan you accept today can be the reference for the next run.
@@ -788,6 +838,18 @@ cutproof report plan.json --format html --theme dark -o report-dark.html
 ```
 
 The HTML is a single file with no external dependencies. It shows status, total cost, lower bound, selected cuts, and the verify command. `--theme light` (default) keeps the light page; `--theme dark` uses the dark palette.
+
+## Exit codes / Códigos de salida
+
+| Code | Meaning | Example |
+| ---: | --- | --- |
+| `0` | the command finished and the result is as claimed | `cutproof solve examples/inventory.json --json` (complete scope, no blind path) |
+| `1` | a worse result: a blind path, a failed verification, a worse baseline | `cutproof solve examples/realistic-network.json` (a cut plus two blind paths) |
+| `2` | bad input or bad arguments: bad feed, bad plan manifest, unknown rule id | `cutproof explain --rule cutproof/nope` |
+
+`3` is a separate code for one case only: `verify --pubkey` with a signature
+that does not match the plan. A missing signature with `--pubkey` exits `2`. /
+`3` solo aparece con `verify --pubkey` y una firma que no coincide.
 
 ## Suggested GitHub topics / Temas sugeridos para GitHub
 
