@@ -27,8 +27,8 @@ def test_action_yml_is_valid_and_has_required_fields():
     # installs from release wheel (not local checkout)
     assert "releases/download" in all_text
     assert "version" in inputs
-    # fail-on decides the exit code; default keeps the old blind-path behaviour
-    assert inputs["fail-on"]["default"] == "blind"
+    # fail-on decides the exit code; the empty default keeps the solve default (blind)
+    assert inputs["fail-on"]["default"] == ""
     # the regression gate compares with a baseline plan, and the action saves one
     assert inputs["fail-on-regression"]["default"] == "false"
     assert "baseline" in inputs

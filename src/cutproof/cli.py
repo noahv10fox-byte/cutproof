@@ -36,6 +36,7 @@ from .report import (
     verify_payload,
 )
 from .rules import (
+    SEVERITY_RANK,
     catalogue_payload,
     explain_payload,
     find_rule,
@@ -43,6 +44,7 @@ from .rules import (
     render_explain,
     render_markdown,
     rule_ids,
+    sarif_findings_at_or_above,
     verify_findings_at_or_above,
 )
 
@@ -144,11 +146,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     solve.add_argument(
         "--fail-on",
-        choices=("blind", "never"),
+        choices=("blind", "never", "low", "medium", "high", "critical"),
         default="blind",
+        metavar="LEVEL",
         help=(
             "Exit policy: 'blind' (default) exits 1 when blind paths remain; "
-            "'never' exits 0 when the analysis completed, even with blind paths"
+            "'never' exits 0 when the analysis completed, even with blind paths; "
+            "low/medium/high/critical exit 1 only when the SARIF has a result of "
+            "that severity or higher (error=high, warning=medium, note=low)"
         ),
     )
     solve.add_argument(
@@ -550,6 +555,11 @@ def _cmd_solve(args: argparse.Namespace) -> int:
                 run, show_witness=args.witness, show_explain=getattr(args, "explain", False)
             )
         )
+    fail_on = getattr(args, "fail_on", "blind")
+    if fail_on in SEVERITY_RANK:
+        sarif = sarif_from_run(run)
+        findings = sarif["runs"][0]["results"]
+        return 1 if sarif_findings_at_or_above(findings, fail_on) else 0
     if run.scope_incomplete:
         return 1
     if getattr(args, "require_optimal", False) and not run.result.optimal:
@@ -560,7 +570,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    if getattr(args, "fail_on", "blind") == "never":
+    if fail_on == "never":
         return 0
     if args.allow_residual:
         return 0 if run.result.optimal else 1

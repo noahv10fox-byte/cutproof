@@ -765,12 +765,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.19.0
+      - uses: noahv10fox-byte/cutproof@v0.23.0
         with:
           feed: path/to/feed.json
+          fail-on: high
 ```
 
 The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `feed` | `examples/inventory.json` | Path to the cutproof feed JSON. Required. |
+| `version` | `latest` | cutproof version to install from its GitHub release. |
+| `fail-on` | `""` (the solve default, `blind`) | `blind` or `never`: the exit policy of `solve`. `low`, `medium`, `high` or `critical`: the step exits 1 only when the SARIF has a result of that severity or higher. `error` counts as high, `warning` as medium and `note` as low. |
+| `fail-on-regression` | `false` | `true` makes the step exit 1 when the cost or the blind-path count is worse than `baseline`. |
+| `baseline` | `""` | Previous plan JSON for the regression check. |
 
 ## Finding rules / Reglas de hallazgo
 
@@ -790,6 +799,11 @@ feeds, one that fires the rule and one that does not.
 cutproof explain --rule cutproof/blind-path
 cutproof explain --rule cutproof/blind-path --json
 ```
+
+`solve --fail-on low|medium|high|critical` uses the same levels on its own
+SARIF: the run exits `1` only when a result reaches the level. `blind` and
+`never` stay as they were. / `solve` acepta los mismos cuatro niveles sobre su
+SARIF.
 
 An unknown id exits `2` and prints the known ids. The catalogue is generated
 from `src/cutproof/rules.py`; the full page is [docs/rules.md](docs/rules.md)
@@ -822,7 +836,7 @@ cutproof solve feed.json --baseline baseline.plan.json -o plan.json
   saved plan. Without `baseline` the step exits `2`.
 
 ```yaml
-      - uses: noahv10fox-byte/cutproof@v0.19.0
+      - uses: noahv10fox-byte/cutproof@v0.23.0
         with:
           feed: path/to/feed.json
           baseline: cutproof.plan.json

@@ -335,6 +335,19 @@ def render_explain(rule: Rule) -> str:
     return "\n".join(lines) + "\n"
 
 
+SARIF_LEVEL_SEVERITY = {"error": "high", "warning": "medium", "note": "low"}
+
+
+def sarif_findings_at_or_above(results: list[dict], threshold: str) -> bool:
+    """True when a SARIF result has this severity or a higher one."""
+    rank = SEVERITY_RANK[threshold]
+    for row in results:
+        severity = SARIF_LEVEL_SEVERITY.get(str(row.get("level", "")))
+        if severity is not None and SEVERITY_RANK[severity] >= rank:
+            return True
+    return False
+
+
 def verify_findings_at_or_above(problems: bool, warnings: bool, threshold: str) -> bool:
     """True when a verify finding has this severity or a higher one."""
     rank = SEVERITY_RANK[threshold]

@@ -2,6 +2,29 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.23.0
+
+### Added
+- `solve --fail-on` also takes `low`, `medium`, `high` and `critical`: the run
+  exits `1` only when the SARIF has a result of that severity or higher
+  (`error` = high, `warning` = medium, `note` = low). `blind` and `never` keep
+  their meaning, and the default is still `blind`.
+- The Action exposes that policy as the `fail-on` input and now accepts the four
+  levels too. The default is empty, which means the `solve` default. The README
+  has a table of the five inputs, and `tests/test_action_inputs.py` fails when
+  the table and `action.yml` disagree.
+- `action-e2e` adds two runs of `examples/realistic-network.json`: `fail-on:
+  high` must fail the step (two blind paths, level `error`) and `fail-on:
+  critical` must pass. A final step compares the real outcomes with the
+  expected ones.
+- `tests/test_solve_fail_on.py`: the four levels against a blind path, an
+  accepted risk, an incomplete scope and a clean cut.
+
+### Changed
+- README and `docs/action.md` use `@v0.23.0`, and the `fail-on` row documents
+  the two policies.
+- Version 0.23.0 in `pyproject.toml` and `__init__.py`.
+
 ## 0.22.0
 
 ### Added

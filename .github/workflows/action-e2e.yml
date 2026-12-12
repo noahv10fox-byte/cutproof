@@ -20,13 +20,14 @@ jobs:
         # examples/realistic-network.json keeps two blind paths that no control
         # can cut. fail-on: never keeps the step at 0 and lets the action upload
         # the SARIF itself.
-        uses: noahv10fox-byte/cutproof@v0.20.0
+        uses: noahv10fox-byte/cutproof@v0.23.0
         with:
           feed: examples/realistic-network.json
-          version: "0.20.0"
+          version: "0.23.0"
           fail-on: never
       - name: Check the SARIF written and uploaded by the action
-        run: |
+        run: |-
+          set -euo pipefail
           test -s cutproof.sarif
           test -s cutproof.plan.json
           python - <<'EOF'
@@ -38,5 +39,39 @@ jobs:
           results = sum(len(run.get("results", [])) for run in runs)
           print(f"SARIF runs: {len(runs)}, results: {results}")
           assert results > 0, "the realistic network has blind paths, so results must not be empty"
-          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.20.0"
+          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.23.0"
           EOF
+      - name: fail-on high must fail this step
+        id: high
+        continue-on-error: true
+        # The two blind paths become SARIF results with level "error". A result
+        # of level error counts as severity high, so the step must exit 1.
+        uses: noahv10fox-byte/cutproof@v0.23.0
+        with:
+          feed: examples/realistic-network.json
+          version: "0.23.0"
+          fail-on: high
+      - name: fail-on critical must pass on the same inventory
+        id: critical
+        continue-on-error: true
+        # No result is critical today, so this run of the same feed must exit 0.
+        uses: noahv10fox-byte/cutproof@v0.23.0
+        with:
+          feed: examples/realistic-network.json
+          version: "0.23.0"
+          fail-on: critical
+      - name: Compare the real outcomes with the expected ones
+        run: |-
+          set -euo pipefail
+          high="${{ steps.high.outcome }}"
+          critical="${{ steps.critical.outcome }}"
+          echo "fail-on high     -> $high (expected: failure)"
+          echo "fail-on critical -> $critical (expected: success)"
+          if [ "$high" != "failure" ]; then
+            echo "fail-on high passed, so the severity threshold is not wired" >&2
+            exit 1
+          fi
+          if [ "$critical" != "success" ]; then
+            echo "fail-on critical failed, so the threshold is too strict" >&2
+            exit 1
+          fi

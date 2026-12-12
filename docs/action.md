@@ -26,10 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run cutproof
-        uses: noahv10fox-byte/cutproof@v0.20.0
+        uses: noahv10fox-byte/cutproof@v0.23.0
         with:
           feed: inventory.json
-          version: "0.20.0"
+          version: "0.23.0"
           fail-on: blind
 ```
 
@@ -42,11 +42,17 @@ workflow.
   `examples/inventory.json`.
 - `version` (optional): cutproof version to install. Default `latest` (the
   latest GitHub release).
-- `fail-on` (optional): exit policy of `solve`. Default `blind`.
+- `fail-on` (optional): exit policy of `solve`. Default empty, which is the
+  `solve` default, `blind`.
   - `blind`: the step exits 1 when blind paths remain. A blind path has an
     edge that no available control can cut.
   - `never`: the step exits 0 when the analysis completed, even with blind
     paths. A capped, depth-limited or timed-out enumeration still exits 1.
+  - `low`, `medium`, `high` or `critical`: the step exits 1 only when the SARIF
+    has a result of that severity or higher. A SARIF `error` counts as `high`,
+    a `warning` as `medium` and a `note` as `low`. On the realistic example
+    network (`examples/realistic-network.json`), `high` exits 1 because of the
+    two blind paths, and `critical` exits 0 on that same run.
 - `fail-on-regression` (optional): `true` makes the step exit 1 when the cut
   cost or the number of blind paths is worse than the plan in `baseline`.
   Default `false`.
@@ -60,7 +66,7 @@ and pass it as `baseline` in the next run:
 
 ```yaml
       - name: Run cutproof against the saved baseline
-        uses: noahv10fox-byte/cutproof@v0.20.0
+        uses: noahv10fox-byte/cutproof@v0.23.0
         with:
           feed: inventory.json
           fail-on: never
