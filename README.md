@@ -3,7 +3,7 @@
 **The cheapest set of changes that closes every attack path in the enumerated scope. With a proof.**
 
 [![CI](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-86%25-yellow)
+![Coverage](https://img.shields.io/badge/coverage-89.5%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -707,21 +707,53 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.7.0
+      - uses: noahv10fox-byte/cutproof@v0.16.0
         with:
           feed: path/to/feed.json
 ```
 
 The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.
 
+## Baseline y regresiones / Baseline and regressions
+
+A plan you accept today can be the reference for the next run.
+
+```bash
+# Save the plan you accept, next to any other output
+cutproof solve feed.json --plan-out baseline.plan.json
+
+# Next run: fail when the cut costs more or the blind paths grow
+cutproof solve feed.json --baseline baseline.plan.json -o plan.json
+# exit 1: regression, with the old and the new value on stderr
+```
+
+* `--plan-out FILE` writes the plan JSON even when another format is the main
+  output. Use it with `--format sarif`: you get the SARIF for code scanning and
+  the plan for the next comparison.
+* `--baseline FILE` compares the new plan with an earlier plan. A regression is
+  a higher `total_cost` or more `paths.blind`. The exit code is `1` when either
+  value is worse, and `0` when it is equal or better.
+* A baseline that is not a plan, or that does not exist, exits `2`.
+* In the GitHub Action, set `fail-on-regression: "true"` and `baseline` to the
+  saved plan. Without `baseline` the step exits `2`.
+
+```yaml
+      - uses: noahv10fox-byte/cutproof@v0.16.0
+        with:
+          feed: path/to/feed.json
+          baseline: cutproof.plan.json
+          fail-on-regression: "true"
+```
+
 ## HTML report / Informe HTML
 
 ```bash
 cutproof solve feed.json -o plan.json
 cutproof report plan.json --format html -o report.html
+cutproof report plan.json --format html --theme dark -o report-dark.html
 ```
 
-The HTML is a single file with no external dependencies. It shows status, total cost, lower bound, selected cuts, and the verify command.
+The HTML is a single file with no external dependencies. It shows status, total cost, lower bound, selected cuts, and the verify command. `--theme light` (default) keeps the light page; `--theme dark` uses the dark palette.
 
 ## Suggested GitHub topics / Temas sugeridos para GitHub
 

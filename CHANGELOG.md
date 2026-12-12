@@ -2,6 +2,27 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.16.0
+
+### Added
+- `report --theme light|dark` for the HTML report. The default is `light`, and
+  the output is the same as before when the option is omitted.
+- The HTML report prints the cutproof version in the footer.
+- Tests: the default theme is light, `--theme light` matches the default byte
+  for byte, `--theme dark` sets the dark palette, and the page parses with the
+  title and the version at the bottom.
+
+### Fixed
+- `action.yml` step "Resolve version": the inline Python that reads the latest
+  release tag was missing a closing parenthesis, so the action failed whenever
+  `version` stayed at its default (`latest`).
+
+### Changed
+- README: the action example uses `v0.16.0`, the coverage badge shows 89.5 %,
+  and a new "Baseline y regresiones" section documents `--baseline`,
+  `--plan-out` and `fail-on-regression`.
+- `action-e2e.yml` and `docs/action.md` use the `v0.16.0` action.
+
 ## 0.15.0
 
 ### Added

@@ -34,7 +34,7 @@ runs:
       run: |-
         V="${{ inputs.version }}"
         if [ "$V" = "latest" ]; then
-          V=$(python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('https://api.github.com/repos/noahv10fox-byte/cutproof/releases/latest'))['tag_name'].lstrip('v')")
+          V=$(python -c "import urllib.request,json; print(json.load(urllib.request.urlopen('https://api.github.com/repos/noahv10fox-byte/cutproof/releases/latest'))['tag_name'].lstrip('v'))")
         fi
         echo "version=$V" >> "$GITHUB_OUTPUT"
     - name: Install cutproof

@@ -185,6 +185,12 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("paths", nargs="*", help="plan.json, or feed.json plan.json")
     report.add_argument("--feed", metavar="FILE", help="Optional feed JSON for the verify command")
     report.add_argument("--format", choices=("text", "html", "json", "md"), default="html")
+    report.add_argument(
+        "--theme",
+        choices=("light", "dark"),
+        default="light",
+        help="Colour theme for the HTML report (default: light)",
+    )
     report.add_argument("-o", "--output", metavar="FILE", help="Write the report to FILE")
 
     keygen = sub.add_parser("keygen", help="Generate an ed25519 key pair")
@@ -968,7 +974,12 @@ def _cmd_report(args: argparse.Namespace) -> int:
     if fmt == "json":
         content = json.dumps(plan, indent=2, ensure_ascii=False) + "\n"
     elif fmt == "html":
-        content = render_plan_html(plan, feed_hint=feed_hint, plan_hint=str(plan_path))
+        content = render_plan_html(
+            plan,
+            feed_hint=feed_hint,
+            plan_hint=str(plan_path),
+            theme=getattr(args, "theme", "light"),
+        )
     elif fmt == "md":
         from .report import render_plan_md
 
