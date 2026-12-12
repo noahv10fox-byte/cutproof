@@ -62,20 +62,22 @@ jobs:
           feed: examples/realistic-network.json
           version: "0.24.0"
           fail-on: critical
-      - name: Compare the real outcomes with the expected ones
+      - name: Compare the real exit codes with the expected ones
+        # The two runs above use continue-on-error, which reports both steps as
+        # success, so their `outcome` cannot tell the two policies apart. Compare
+        # the real exit codes of the same command instead. cutproof is already
+        # installed by the first action run.
         run: |-
-          set -uo pipefail
-          high="${{ steps.high.outcome }}"
-          critical="${{ steps.critical.outcome }}"
-          echo "fail-on high     -> '$high' (expected: 'failure')"
-          echo "fail-on critical -> '$critical' (expected: 'success')"
-          status=0
-          if [ "$high" != "failure" ]; then
-            echo "::error::expected fail-on: high to fail the step, got '$high' (expected 'failure')"
-            status=1
+          set +e
+          cutproof solve examples/realistic-network.json --format json --fail-on high > /dev/null 2>&1
+          high=$?
+          cutproof solve examples/realistic-network.json --format json --fail-on critical > /dev/null 2>&1
+          critical=$?
+          set -e
+          echo "fail-on high     -> exit $high (expected 1)"
+          echo "fail-on critical -> exit $critical (expected 0)"
+          echo "step outcomes    -> high=${{ steps.high.outcome }} critical=${{ steps.critical.outcome }}"
+          if [ "$high" -ne 1 ] || [ "$critical" -ne 0 ]; then
+            echo "::error::expected exits high=1 critical=0, got high=$high critical=$critical"
+            exit 1
           fi
-          if [ "$critical" != "success" ]; then
-            echo "::error::expected fail-on: critical to pass the step, got '$critical' (expected 'success')"
-            status=1
-          fi
-          exit "$status"
