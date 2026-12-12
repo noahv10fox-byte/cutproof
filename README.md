@@ -3,7 +3,7 @@
 **The cheapest set of changes that closes every attack path in the enumerated scope. With a proof.**
 
 [![CI](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/cutproof/actions/workflows/ci.yml)
-![Coverage](https://img.shields.io/badge/coverage-89.5%25-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -542,7 +542,7 @@ The example in `examples/posture.json` is fictional and contains one deliberate 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest
-python -m pytest --cov=cutproof --cov-fail-under=85
+python -m pytest --cov=cutproof --cov-fail-under=91
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy
@@ -558,7 +558,7 @@ The suite includes:
 * A test that `certify.py` has no import of the solver.
 * The greedy comparison from the section above.
 
-CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with an 85% coverage floor on Python 3.9, 3.11 and 3.13. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs `ruff check`, `ruff format --check`, `mypy`, and pytest with a 91% coverage floor on Python 3.9, 3.11 and 3.13. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 Layout:
 
@@ -707,7 +707,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.16.0
+      - uses: noahv10fox-byte/cutproof@v0.17.0
         with:
           feed: path/to/feed.json
 ```
@@ -738,7 +738,7 @@ cutproof solve feed.json --baseline baseline.plan.json -o plan.json
   saved plan. Without `baseline` the step exits `2`.
 
 ```yaml
-      - uses: noahv10fox-byte/cutproof@v0.16.0
+      - uses: noahv10fox-byte/cutproof@v0.17.0
         with:
           feed: path/to/feed.json
           baseline: cutproof.plan.json

@@ -85,3 +85,46 @@ def test_missing_baseline_file_exits_2(tmp_path, minimal_feed, capsys):
     )
 
     assert code == 2
+
+
+def test_baseline_with_a_non_numeric_cost_skips_the_cost_check(tmp_path, minimal_feed, capsys):
+    feed = _write(tmp_path / "feed.json", minimal_feed)
+    baseline_path = tmp_path / "odd-cost.json"
+    baseline_path.write_text(
+        json.dumps({"total_cost": {"not": "a number"}, "paths": {"blind": 2}}), encoding="utf-8"
+    )
+
+    code, err = _solve(
+        feed, tmp_path / "new.json", capsys, "--baseline", str(baseline_path), "--fail-on", "never"
+    )
+
+    assert code == 0
+    assert "regression" not in err
+
+
+def test_baseline_blind_count_falls_back_to_the_blind_spot_rows(tmp_path, minimal_feed, capsys):
+    feed = _write(tmp_path / "feed.json", minimal_feed)
+    one_row = tmp_path / "one-row.json"
+    one_row.write_text(
+        json.dumps(
+            {
+                "total_cost": 1,
+                "blind_spots": [{"path": [], "uncuttable": []}, {"path": [], "uncuttable": []}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    no_rows = tmp_path / "no-rows.json"
+    no_rows.write_text(json.dumps({"total_cost": 1, "blind_spots": []}), encoding="utf-8")
+
+    same, same_err = _solve(
+        feed, tmp_path / "new.json", capsys, "--baseline", str(one_row), "--fail-on", "never"
+    )
+    worse, worse_err = _solve(
+        feed, tmp_path / "new2.json", capsys, "--baseline", str(no_rows), "--fail-on", "never"
+    )
+
+    assert same == 0
+    assert "regression" not in same_err
+    assert worse == 1
+    assert "blind paths" in worse_err

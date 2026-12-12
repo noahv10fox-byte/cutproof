@@ -2,6 +2,32 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## 0.17.0
+
+### Added
+- Tests for the SARIF results that were never checked: blind paths, accepted
+  risk (with its level), a capped enumeration, verify failures and warnings.
+- Tests for `solve --format sarif` and `verify --format sarif` called in-process,
+  for `--plan-out`, and for `verify --pubkey` with a valid and a broken
+  signature.
+- Tests for `--baseline` with a non-numeric cost and with a baseline that only
+  carries `blind_spots` rows.
+- Tests for accepted risk in verification: a valid accepted plan, a changed
+  risk value, a path that is both cut and accepted, a complete-scope claim over
+  a capped enumeration, and a plan that claims no optimality.
+- Tests for the Markdown reports with accepted, blind, added, removed and closed
+  rows.
+- `tests/data/report_light_0.16.0.html`: saved light-theme output, compared byte
+  for byte against the current renderer (only the version line is normalised).
+
+### Changed
+- Coverage 89.3 % -> 91.4 % (branch coverage, measured on Windows). The CI floor
+  is now 91 %.
+- The light HTML theme is unchanged from 0.16.0; a saved copy checks it.
+- `action-e2e.yml` and `docs/action.md` use the `v0.17.0` action.
+- Dependabot PR: `actions/setup-python` 4 -> 7, rebased on `main` and merged
+  after its CI was green.
+
 ## 0.16.0
 
 ### Added
