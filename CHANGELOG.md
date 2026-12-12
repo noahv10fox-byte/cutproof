@@ -2,6 +2,22 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## Unreleased
+
+### Added
+- `tests/test_cli_contract.py`: 18 cases that read the answer of the program,
+  not only its exit. A semantic error that the schema accepts (`validate`), the
+  plan-size and plan-manifest errors of `verify` (another major, a version with
+  three parts, a non-numeric minor, a JSON array, more than 8 MB), a baseline
+  that only carries `blind_spots_total`, a PEM signing key that verifies with
+  its public key, `verify --fail-on low|high` on an unsigned plan, the Markdown
+  report, the rule catalogue, the unknown-rule message and a `diff` that gates
+  on a path that became blind.
+- README: a table of the hard caps and what happens at each one, a section with
+  real SARIF and `--fail-on` runs and their exit codes, and a copyable GitHub
+  Actions workflow (plus the regression step). `docs/action.md` has the same
+  workflow.
+
 ## 0.24.0
 
 ### Fixed

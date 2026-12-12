@@ -11,28 +11,57 @@ of the two paths it used, and the step fails when both fail.
 
 ## Workflow example
 
+Copy this file to `.github/workflows/cutproof.yml` and change `feed`:
+
 ```yaml
 name: cutproof
+
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
 
 permissions:
-  security-events: write
   contents: read
+  security-events: write   # the action uploads the SARIF itself
 
 jobs:
-  analyze:
+  attack-paths:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run cutproof
+
+      - name: Analyze the attack paths
         uses: noahv10fox-byte/cutproof@v0.24.0
         with:
-          feed: inventory.json
+          feed: security/feed.json
           version: "0.24.0"
-          fail-on: blind
+          fail-on: high          # a blind path (level error) fails the step
+
+      - name: Keep the plan for the next run
+        uses: actions/upload-artifact@v4
+        with:
+          name: cutproof-plan
+          path: cutproof.plan.json
+          if-no-files-found: error
+```
+
+The step leaves two files in the workspace: `cutproof.sarif`, which the action
+uploads to code scanning, and `cutproof.plan.json`, the plan of this run. A
+blind path has level `error`, so `fail-on: high` fails the build. With
+`fail-on: critical` the same run passes, because no result is critical. With
+`fail-on: never` the step only fails when the analysis cannot finish.
+
+To fail on a regression, store the accepted plan in the repository and add a
+second step:
+
+```yaml
+      - name: Fail when the cut costs more or more paths are blind
+        uses: noahv10fox-byte/cutproof@v0.24.0
+        with:
+          feed: security/feed.json
+          baseline: security/baseline.plan.json
+          fail-on-regression: "true"
 ```
 
 `v0.14.0` and later accept `fail-on`. Use the newest release tag for your

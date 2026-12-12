@@ -150,6 +150,59 @@ cutproof solve examples/posture.json --json > plan.json
 cutproof controls examples/posture.json
 ```
 
+### Real use: SARIF and a severity gate / Uso real: SARIF y un umbral
+
+SARIF 2.1.0 is the machine format that GitHub code scanning reads. Each finding
+carries a level: a blind path is `error`, an accepted risk is `warning`.
+
+```bash
+# The SARIF document, the same one the Action uploads
+cutproof solve examples/realistic-network.json --format sarif -o cutproof.sarif
+# exit 1: two blind paths, both level "error"
+
+# Gate the step on a level: only a result at that level or higher fails it
+cutproof solve examples/realistic-network.json --format sarif --fail-on high; echo $?
+# 1  (two errors)
+cutproof solve examples/realistic-network.json --format sarif --fail-on critical; echo $?
+# 0  (no result is critical)
+```
+
+One result of that file, with the path that has no control:
+
+```json
+{
+  "ruleId": "cutproof/blind-path",
+  "level": "error",
+  "message": {
+    "text": "Blind path (no control): helpdesk -> helpdesk-admins -> hr-share; uncuttable edges: can_access_share:helpdesk-admins->hr-share"
+  },
+  "properties": {
+    "path": ["helpdesk", "helpdesk-admins", "hr-share"],
+    "uncuttable": ["can_access_share:helpdesk-admins->hr-share"]
+  }
+}
+```
+
+`--fail-on` also gates a saved plan, through `verify`:
+
+```bash
+cutproof solve examples/posture.json --allow-residual -o plan.json
+cutproof verify examples/posture.json plan.json --fail-on low; echo $?
+# 1  the plan has no signature: the warning "sin firma: solo integridad" is low
+cutproof verify examples/posture.json plan.json --fail-on high; echo $?
+# 0  no problem, only that warning
+```
+
+And a saved plan can be the reference for the next run, so a worse result fails
+the build:
+
+```bash
+cutproof solve feed.json --plan-out baseline.plan.json
+cutproof solve feed.json --baseline baseline.plan.json --format sarif -o cutproof.sarif
+# exit 1, and on stderr:
+# cutproof: regression against baseline baseline.plan.json: blind paths 0 -> 1
+```
+
 ### Validate an inventory
 
 The schema is `schema/inventory.schema.json`. The command reports the exact
@@ -549,7 +602,24 @@ The example in `examples/posture.json` is fictional and contains one deliberate 
 
 ---
 
-## Limits
+## Limits / Límites
+
+Hard caps and what happens when you reach them:
+
+| Limit | Value | What happens at the limit |
+| --- | ---: | --- |
+| Simple paths per run | 2000 by default, 20 000 hard | `scope_incomplete`; the cut is optimal only for the paths seen |
+| Path depth | 12 by default, 64 hard | `depth_limited`; the same warning and exit `1` |
+| Time for enumeration and search | 10 s by default | `timed_out`; exit `1`, even with `--allow-residual` |
+| Search nodes | 200 000 by default | status `NOT PROVEN`; the cut is valid, the bound is not tight |
+| Controls per feed | 500 | the parser rejects the feed, exit `2` |
+| Entities per feed | 250 000 | the parser rejects the feed, exit `2` |
+| Feed file size | 16 MB | the parser rejects the feed, exit `2` |
+| Plan file size for `verify` | 8 MB | exit `2` before reading it |
+| Control cost | one integer | no currency, no split between effort and downtime |
+| Edge probability | one value per edge type | no per-edge override |
+| Completeness | over the enumeration only | a missing feed edge is a missing path |
+| Authorship | SHA-256 hashes | not a signature; use `--pubkey` for that |
 
 * **Simple paths only.** Cycles are not attack paths in this model.
 * **Completeness is over the enumeration.** A dense graph can hit a cap; the plan says so and refuses to claim a complete scope.
@@ -753,25 +823,61 @@ cutproof solve feed.json --format sarif -o cutproof.sarif
 
 The output uses schema version 2.1.0 (one rule per finding type: blind path, accepted risk, incomplete scope, verify failure/warning) and points at the inventory file.
 
-A ready-to-use composite action is provided in `action.yml`. A minimal workflow:
+A ready-to-use composite action is provided in `action.yml`. Copy this file to
+`.github/workflows/cutproof.yml` and change `feed`:
 
 ```yaml
 name: cutproof
-on: [pull_request]
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
 permissions:
-  security-events: write
+  contents: read
+  security-events: write   # the action uploads the SARIF itself
+
 jobs:
-  analyze:
+  attack-paths:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: noahv10fox-byte/cutproof@v0.24.0
+
+      - name: Analyze the attack paths
+        uses: noahv10fox-byte/cutproof@v0.24.0
         with:
-          feed: path/to/feed.json
-          fail-on: high
+          feed: security/feed.json
+          version: "0.24.0"
+          fail-on: high          # a blind path (level error) fails the step
+
+      - name: Keep the plan for the next run
+        uses: actions/upload-artifact@v4
+        with:
+          name: cutproof-plan
+          path: cutproof.plan.json
+          if-no-files-found: error
 ```
 
-The action installs cutproof, runs `solve --format sarif`, and uploads the result with `github/codeql-action/upload-sarif`.
+The action installs cutproof from the release wheel (or from the tag when the
+wheel is missing), runs `solve --format sarif --plan-out cutproof.plan.json`,
+and uploads the result with `github/codeql-action/upload-sarif`. No checkout of
+this repository is needed. The findings appear under **Security > Code
+scanning**, one rule per finding type.
+
+To fail on a regression against a plan you accepted before, store that plan in
+the repository and add a second step with the same action:
+
+```yaml
+      - name: Fail when the cut costs more or more paths are blind
+        uses: noahv10fox-byte/cutproof@v0.24.0
+        with:
+          feed: security/feed.json
+          baseline: security/baseline.plan.json
+          fail-on-regression: "true"
+```
+
+Five inputs, all optional except `feed`:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
