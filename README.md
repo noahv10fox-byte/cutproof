@@ -971,6 +971,29 @@ The HTML is a single file with no external dependencies. It shows status, total 
 that does not match the plan. A missing signature with `--pubkey` exits `2`. /
 `3` solo aparece con `verify --pubkey` y una firma que no coincide.
 
+## How to read a plan / Cómo leer un plan
+
+A plan JSON is the audit trail of one solve. The most useful fields are:
+
+- `total_cost`: the minimum cost found.
+- `selected`: the controls to deploy, with their cost and the paths each closes.
+- `blind`: attack paths that no enabled control closes (residual risk).
+- `accepted`: paths left open on purpose, with their accepted risk.
+- `forced`: controls forced by reduction rules.
+- `lower_bound` and `total_cost`: when they match, the result is proven optimal.
+
+Example: with `examples/inventory.json`, the plan has `total_cost: 45`, two
+selected controls (`revoke-alice` cost 5 and `disable-svc` cost 40) and no
+blind path. If you remove every control, the same path becomes `blind` and
+`total_cost` is 0.
+
+## Publish a version / Publicar una versión
+
+1. Update `version` in `pyproject.toml` and add a `CHANGELOG.md` entry.
+2. Commit and push to `main`.
+3. Create and push a tag `vX.Y.Z`. The `Release` workflow builds the wheel
+   and sdist and attaches them to the GitHub release.
+
 ## Suggested GitHub topics / Temas sugeridos para GitHub
 
 `attack-path`, `attack-graph`, `security`, `hardening`, `sarif`, `certificate`, `graph`, `python`, `cli`, `devsecops`
