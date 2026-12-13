@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## Unreleased
 
+## 0.26.0
+
+### Added
+- `analyze` now reports controls whose removed edges are already covered by
+  another control of equal or lower cost (`redundant_controls` in JSON; text
+  lists them), so the catalog can be trimmed to the cheaper option.
+
 ## 0.25.0
 
 ### Added

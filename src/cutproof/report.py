@@ -157,7 +157,46 @@ def render_analyze(
         for control_id in useless:
             lines.append(f"  {control_id}")
 
+    redundant = _redundant_controls(controls, index)
+    if redundant:
+        lines.append("")
+        lines.append("Redundant controls (their edges are already covered by another control)")
+        lines.append("-" * 78)
+        for control_id in redundant:
+            lines.append(f"  {control_id}")
+
     return "\n".join(lines) + "\n"
+
+
+def _redundant_controls(controls: tuple[Control, ...], index: ControlIndex) -> list[str]:
+    """Controls whose removed edges are covered by another, no-costlier control."""
+    edge_sets = {
+        control.id: frozenset(index.by_control.get(control.id, ())) for control in controls
+    }
+    costs = {control.id: control.cost for control in controls}
+    redundant: set[str] = set()
+    for a in controls:
+        edges_a = edge_sets[a.id]
+        if not edges_a:
+            continue
+        for b in controls:
+            if a.id == b.id:
+                continue
+            edges_b = edge_sets[b.id]
+            if not edges_a.issubset(edges_b):
+                continue
+            try:
+                cost_a = costs[a.id]
+                cost_b = costs[b.id]
+            except (TypeError, ValueError):
+                continue
+            try:
+                if cost_a > cost_b or (cost_a == cost_b and b.id < a.id):
+                    redundant.add(a.id)
+                    break
+            except TypeError:
+                continue
+    return sorted(redundant)
 
 
 def analyze_payload(
@@ -171,6 +210,7 @@ def analyze_payload(
     closable, blind = _split_paths(pathset, index)
     coverage = _control_coverage(closable, controls, index)
     useless = sorted(control.id for control in controls if not index.by_control.get(control.id, ()))
+    redundant = _redundant_controls(controls, index)
     return {
         "tool": "cutproof",
         "format": PLAN_SCHEMA,
@@ -206,6 +246,7 @@ def analyze_payload(
         ],
         "blind_spots": _blind_rows(blind),
         "useless_controls": useless,
+        "redundant_controls": redundant,
     }
 
 

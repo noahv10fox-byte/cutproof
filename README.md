@@ -628,6 +628,7 @@ Hard caps and what happens when you reach them:
 * **Integer control costs.** Costs are relative effort, not currency; use whatever unit your team budgets in.
 * **One control catalog per feed.** What-if work is done with `--exclude`, `--require`, or by saving a plan and treating it as the next baseline.
 * **Useless controls.** A control that removes no edge in the current graph is reported in `useless_controls` (JSON) and in the text output, so you can drop it from the catalog.
+* **Redundant controls.** A control whose removed edges are already covered by another control of equal or lower cost is reported in `redundant_controls` (JSON) and in the text output, so you can keep only the cheaper one.
 * **Hashes are integrity checks.** They are not signatures and do not prove who produced a plan.
 
 ---
@@ -846,10 +847,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Analyze the attack paths
-        uses: noahv10fox-byte/cutproof@v0.25.0
+        uses: noahv10fox-byte/cutproof@v0.26.0
         with:
           feed: security/feed.json
-          version: "0.25.0"
+          version: "0.26.0"
           fail-on: high          # a blind path (level error) fails the step
 
       - name: Keep the plan for the next run
@@ -871,7 +872,7 @@ the repository and add a second step with the same action:
 
 ```yaml
       - name: Fail when the cut costs more or more paths are blind
-        uses: noahv10fox-byte/cutproof@v0.25.0
+        uses: noahv10fox-byte/cutproof@v0.26.0
         with:
           feed: security/feed.json
           baseline: security/baseline.plan.json
@@ -943,7 +944,7 @@ cutproof solve feed.json --baseline baseline.plan.json -o plan.json
   saved plan. Without `baseline` the step exits `2`.
 
 ```yaml
-      - uses: noahv10fox-byte/cutproof@v0.25.0
+      - uses: noahv10fox-byte/cutproof@v0.26.0
         with:
           feed: path/to/feed.json
           baseline: cutproof.plan.json
