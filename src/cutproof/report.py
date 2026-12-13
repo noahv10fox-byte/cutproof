@@ -149,6 +149,14 @@ def render_analyze(
         if len(blind) > 10:
             lines.append(f"  ... and {len(blind) - 10} more")
 
+    useless = sorted(control.id for control in controls if not index.by_control.get(control.id, ()))
+    if useless:
+        lines.append("")
+        lines.append("Useless controls (remove no edge in this graph)")
+        lines.append("-" * 78)
+        for control_id in useless:
+            lines.append(f"  {control_id}")
+
     return "\n".join(lines) + "\n"
 
 
@@ -162,9 +170,11 @@ def analyze_payload(
 ) -> dict:
     closable, blind = _split_paths(pathset, index)
     coverage = _control_coverage(closable, controls, index)
+    useless = sorted(control.id for control in controls if not index.by_control.get(control.id, ()))
     return {
         "tool": "cutproof",
         "format": PLAN_SCHEMA,
+        "schema_version": OUTPUT_SCHEMA_VERSION,
         "feed_sha256": canonical_hash(feed.data),
         "settings": settings,
         "graph": {
@@ -195,6 +205,7 @@ def analyze_payload(
             for control in sorted(controls, key=lambda item: item.id)
         ],
         "blind_spots": _blind_rows(blind),
+        "useless_controls": useless,
     }
 
 
@@ -377,6 +388,11 @@ def render_solve(run: Run, *, show_witness: bool = False, show_explain: bool = F
             "Irrelevant controls removed: "
             + ", ".join(sorted(control.id for control in run.irrelevant))
         )
+    useless = sorted(
+        control.id for control in run.controls if not run.index.by_control.get(control.id, ())
+    )
+    if useless:
+        lines.append("Useless controls (remove no edge in this graph): " + ", ".join(useless))
 
     if blind:
         lines.append("")
@@ -509,6 +525,9 @@ def plan_payload(run: Run) -> dict:
         "forced": sorted(control.id for control in run.forced),
         "dominated": sorted(control.id for control in run.dominated),
         "irrelevant": sorted(control.id for control in run.irrelevant),
+        "useless_controls": sorted(
+            control.id for control in run.controls if not run.index.by_control.get(control.id, ())
+        ),
         "certificate": {
             "lower_bound": str(run.lower_bound),
             "required_cost": run.required_cost,

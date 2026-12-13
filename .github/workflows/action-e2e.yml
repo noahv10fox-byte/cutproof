@@ -20,10 +20,10 @@ jobs:
         # examples/realistic-network.json keeps two blind paths that no control
         # can cut. fail-on: never keeps the step at 0 and lets the action upload
         # the SARIF itself.
-        uses: noahv10fox-byte/cutproof@v0.24.0
+        uses: noahv10fox-byte/cutproof@v0.25.0
         with:
           feed: examples/realistic-network.json
-          version: "0.24.0"
+          version: "0.25.0"
           fail-on: never
       - name: Check the SARIF written and uploaded by the action
         run: |-
@@ -39,7 +39,7 @@ jobs:
           results = sum(len(run.get("results", [])) for run in runs)
           print(f"SARIF runs: {len(runs)}, results: {results}")
           assert results > 0, "the realistic network has blind paths, so results must not be empty"
-          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.24.0"
+          assert sarif["runs"][0]["tool"]["driver"]["version"] == "0.25.0"
           EOF
       - name: fail-on high must fail this step
         id: high
@@ -48,19 +48,19 @@ jobs:
         # of level error counts as severity high, so the step must exit 1.
         # continue-on-error keeps the job going; `outcome` keeps the real
         # result ("failure") and the comparison step below reads it.
-        uses: noahv10fox-byte/cutproof@v0.24.0
+        uses: noahv10fox-byte/cutproof@v0.25.0
         with:
           feed: examples/realistic-network.json
-          version: "0.24.0"
+          version: "0.25.0"
           fail-on: high
       - name: fail-on critical must pass on the same inventory
         id: critical
         continue-on-error: true
         # No result is critical today, so this run of the same feed must exit 0.
-        uses: noahv10fox-byte/cutproof@v0.24.0
+        uses: noahv10fox-byte/cutproof@v0.25.0
         with:
           feed: examples/realistic-network.json
-          version: "0.24.0"
+          version: "0.25.0"
           fail-on: critical
       - name: Compare the real exit codes with the expected ones
         # The two runs above use continue-on-error, which reports both steps as

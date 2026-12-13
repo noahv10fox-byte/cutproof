@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## Unreleased
 
+## 0.25.0
+
+### Added
+- `analyze` and `solve` now report controls that remove no edge (`useless_controls` in JSON; text lists them).
+- `analyze` JSON now carries `schema_version`.
+
 ### Added
 - `tests/test_cli_contract.py`: 18 cases that read the answer of the program,
   not only its exit. A semantic error that the schema accepts (`validate`), the

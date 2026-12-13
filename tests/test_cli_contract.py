@@ -373,3 +373,24 @@ def test_diff_fail_on_regression_reports_a_path_that_became_blind(tmp_path, caps
     assert payload["new"]
     assert {row["kind"] for row in payload["new"]} == {"blind"}
     assert payload["schema_version"] == "1.0"
+
+
+def test_analyze_reports_useless_controls(tmp_path, capsys):
+    feed = _write(tmp_path / "useless.json", {
+        "accounts": [{"id": "a1"}],
+        "hosts": [{"id": "h1"}],
+        "shares": [{"id": "s1", "path": "//h1/s1", "host": "h1", "sensitive": True}],
+        "controls": [
+            {"id": "cut_a1", "type": "disable_account", "account": "a1", "cost": 5},
+            {"id": "noop", "type": "disable_account", "account": "ghost", "cost": 1},
+        ],
+    })
+    # ghost account makes noop invalid; use a valid but edge-free control instead
+    data = json.loads(feed.read_text(encoding="utf-8"))
+    data["controls"][1] = {"id": "noop", "type": "segment_host", "host": "h1", "cost": 1}
+    feed = _write(feed, data)
+    code, out, _err = _run(["analyze", str(feed), "--json"], capsys)
+    assert code == 0
+    payload = json.loads(out)
+    assert payload["schema_version"] == "1.0"
+    assert "noop" in payload["useless_controls"]

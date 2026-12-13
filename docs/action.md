@@ -32,10 +32,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Analyze the attack paths
-        uses: noahv10fox-byte/cutproof@v0.24.0
+        uses: noahv10fox-byte/cutproof@v0.25.0
         with:
           feed: security/feed.json
-          version: "0.24.0"
+          version: "0.25.0"
           fail-on: high          # a blind path (level error) fails the step
 
       - name: Keep the plan for the next run
@@ -57,7 +57,7 @@ second step:
 
 ```yaml
       - name: Fail when the cut costs more or more paths are blind
-        uses: noahv10fox-byte/cutproof@v0.24.0
+        uses: noahv10fox-byte/cutproof@v0.25.0
         with:
           feed: security/feed.json
           baseline: security/baseline.plan.json
@@ -97,7 +97,7 @@ and pass it as `baseline` in the next run:
 
 ```yaml
       - name: Run cutproof against the saved baseline
-        uses: noahv10fox-byte/cutproof@v0.24.0
+        uses: noahv10fox-byte/cutproof@v0.25.0
         with:
           feed: inventory.json
           fail-on: never
