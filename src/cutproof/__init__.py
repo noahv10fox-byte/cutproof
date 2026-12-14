@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-__version__ = "0.26.0"
+__version__ = "0.27.0"
 
 __all__ = [
     "ControlIndex",
@@ -27,6 +27,7 @@ __all__ = [
     "default_targets",
     "enumerate_paths",
     "expand_control",
+    "invalid_controls",
     "instance_fingerprint",
     "load_feed",
     "parse_feed",
@@ -50,6 +51,7 @@ _EXPORTS = {
     "default_targets": (".feed", "default_targets"),
     "enumerate_paths": (".paths", "enumerate_paths"),
     "expand_control": (".controls", "expand_control"),
+    "invalid_controls": (".controls", "invalid_controls"),
     "instance_fingerprint": (".fingerprint", "instance_fingerprint"),
     "load_feed": (".feed", "load_feed"),
     "parse_feed": (".feed", "parse_feed"),

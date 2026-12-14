@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## Unreleased
 
+## 0.27.0
+
+### Added
+- `analyze` now reports controls that cannot be applied to the graph (`invalid_controls` in JSON; text lists them): unknown control type, negative cost, or a parameter that points at a node that does not exist.
+
 ## 0.26.0
 
 ### Added

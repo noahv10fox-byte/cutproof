@@ -113,6 +113,28 @@ class ControlIndex:
         return self.by_edge.get(edge_id, ())
 
 
+def is_valid_control(control: Control, graph: Graph) -> bool:
+    """Return whether ``control`` references existing nodes with a sane cost."""
+    if control.type not in CONTROL_TYPES:
+        return False
+    if control.cost < 0:
+        return False
+    node_kinds = getattr(graph.feed, "node_kinds", {})
+    for param, allowed_kinds in CONTROL_TYPES[control.type]:
+        if param not in control.params:
+            return False
+        node = control.params[param]
+        kind = node_kinds.get(node)
+        if kind is None or kind not in allowed_kinds:
+            return False
+    return True
+
+
+def invalid_controls(graph: Graph, controls: tuple[Control, ...]) -> list[str]:
+    """Return sorted ids of controls that cannot be applied to this graph."""
+    return sorted(control.id for control in controls if not is_valid_control(control, graph))
+
+
 def build_control_index(graph: Graph, controls: tuple[Control, ...]) -> ControlIndex:
     by_control: dict[str, tuple[str, ...]] = {}
     reverse: dict[str, list[str]] = {}

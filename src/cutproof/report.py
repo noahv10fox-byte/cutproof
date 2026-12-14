@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import TYPE_CHECKING
 
 from .certify import OUTPUT_SCHEMA_VERSION, PLAN_SCHEMA, VerifyReport
-from .controls import ControlIndex
+from .controls import ControlIndex, invalid_controls
 from .feed import Feed, canonical_hash
 from .fingerprint import document_hash
 from .graph import Graph
@@ -165,6 +165,14 @@ def render_analyze(
         for control_id in redundant:
             lines.append(f"  {control_id}")
 
+    invalid = invalid_controls(graph, controls)
+    if invalid:
+        lines.append("")
+        lines.append("Invalid controls (unknown node or negative cost)")
+        lines.append("-" * 78)
+        for control_id in invalid:
+            lines.append(f"  {control_id}")
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -211,6 +219,7 @@ def analyze_payload(
     coverage = _control_coverage(closable, controls, index)
     useless = sorted(control.id for control in controls if not index.by_control.get(control.id, ()))
     redundant = _redundant_controls(controls, index)
+    invalid = invalid_controls(graph, controls)
     return {
         "tool": "cutproof",
         "format": PLAN_SCHEMA,
@@ -247,6 +256,7 @@ def analyze_payload(
         "blind_spots": _blind_rows(blind),
         "useless_controls": useless,
         "redundant_controls": redundant,
+        "invalid_controls": invalid,
     }
 
 

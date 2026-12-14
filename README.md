@@ -629,6 +629,7 @@ Hard caps and what happens when you reach them:
 * **One control catalog per feed.** What-if work is done with `--exclude`, `--require`, or by saving a plan and treating it as the next baseline.
 * **Useless controls.** A control that removes no edge in the current graph is reported in `useless_controls` (JSON) and in the text output, so you can drop it from the catalog.
 * **Redundant controls.** A control whose removed edges are already covered by another control of equal or lower cost is reported in `redundant_controls` (JSON) and in the text output, so you can keep only the cheaper one.
+* **Invalid controls.** A control with an unknown type, a negative cost, or a parameter that points at a node that does not exist is reported in `invalid_controls` (JSON) and in the text output, so the catalog can be cleaned up.
 * **Hashes are integrity checks.** They are not signatures and do not prove who produced a plan.
 
 ---

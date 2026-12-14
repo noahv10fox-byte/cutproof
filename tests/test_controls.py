@@ -75,3 +75,57 @@ def test_disabled_control_removes_nothing(example_feed):
         enabled=False,
     )
     assert expand_control(control, graph) == ()
+
+
+def test_invalid_control_unknown_node(example_feed):
+    from cutproof.controls import invalid_controls
+    from cutproof.graph import build_graph
+    from cutproof.models import Control
+
+    graph = build_graph(example_feed)
+    control = Control(
+        id="bad-node",
+        type="remove_reach",
+        cost=1,
+        params={"account": "u-juan", "host": "h-does-not-exist"},
+    )
+    assert invalid_controls(graph, (control,)) == ["bad-node"]
+
+
+def test_invalid_control_negative_cost(example_feed):
+    from cutproof.controls import invalid_controls
+    from cutproof.graph import build_graph
+    from cutproof.models import Control
+
+    graph = build_graph(example_feed)
+    control = Control(
+        id="neg",
+        type="remove_reach",
+        cost=-1,
+        params={"account": "u-juan", "host": "h-file01"},
+    )
+    assert invalid_controls(graph, (control,)) == ["neg"]
+
+
+def test_invalid_controls_empty_inventory(example_feed):
+    from cutproof.controls import invalid_controls
+    from cutproof.graph import build_graph
+
+    graph = build_graph(example_feed)
+    assert invalid_controls(graph, ()) == []
+
+
+def test_invalid_control_node_without_edges(example_feed):
+    from cutproof.controls import invalid_controls
+    from cutproof.graph import build_graph
+    from cutproof.models import Control
+
+    graph = build_graph(example_feed)
+    # a valid node but no matching edge -> not invalid (only useless)
+    control = Control(
+        id="noedge",
+        type="remove_reach",
+        cost=1,
+        params={"account": "u-juan", "host": "h-dc01"},
+    )
+    assert invalid_controls(graph, (control,)) == []
