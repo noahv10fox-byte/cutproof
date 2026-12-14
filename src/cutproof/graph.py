@@ -76,6 +76,23 @@ class Graph:
         return [found[key] for key in sorted(found, key=lambda k: (len(k), k))]
 
 
+def isolated_nodes(graph: Graph) -> list[str]:
+    """Return sorted node ids that have no incident edge (in or out)."""
+    incoming: set[str] = {edge.dst for edge in graph.edges.values()}
+    outgoing: set[str] = set(graph.out_adj)
+    return sorted(
+        node for node in graph.feed.node_kinds if node not in incoming and node not in outgoing
+    )
+
+
+def orphan_nodes(graph: Graph) -> list[str]:
+    return isolated_nodes(graph)
+
+
+def unused_nodes(graph: Graph) -> list[str]:
+    return isolated_nodes(graph)
+
+
 def build_graph(feed: Feed) -> Graph:
     graph = Graph(feed)
     hosts = {host["id"]: host for host in feed.hosts}

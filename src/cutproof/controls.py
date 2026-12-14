@@ -145,3 +145,14 @@ def build_control_index(graph: Graph, controls: tuple[Control, ...]) -> ControlI
             reverse.setdefault(edge_id, []).append(control.id)
     by_edge = {edge_id: tuple(sorted(ids)) for edge_id, ids in reverse.items()}
     return ControlIndex(by_control=by_control, by_edge=by_edge)
+
+
+# Node-level helpers re-exported for convenience.
+def isolated_nodes(graph):
+    from .graph import isolated_nodes as _isolated_nodes
+
+    return _isolated_nodes(graph)
+
+
+orphan_nodes = isolated_nodes
+unused_nodes = isolated_nodes

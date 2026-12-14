@@ -9,7 +9,7 @@ from .certify import OUTPUT_SCHEMA_VERSION, PLAN_SCHEMA, VerifyReport
 from .controls import ControlIndex, invalid_controls
 from .feed import Feed, canonical_hash
 from .fingerprint import document_hash
-from .graph import Graph
+from .graph import Graph, isolated_nodes
 from .models import Control
 from .paths import Path, PathSet
 
@@ -173,6 +173,14 @@ def render_analyze(
         for control_id in invalid:
             lines.append(f"  {control_id}")
         lines.append("")
+    isolated = isolated_nodes(graph)
+    if isolated:
+        lines.append("")
+        lines.append("Isolated nodes (no incident edge)")
+        lines.append("-" * 78)
+        for node_id in isolated:
+            lines.append(f"  {node_id}")
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -257,6 +265,9 @@ def analyze_payload(
         "useless_controls": useless,
         "redundant_controls": redundant,
         "invalid_controls": invalid,
+        "isolated_nodes": isolated_nodes(graph),
+        "orphan_nodes": isolated_nodes(graph),
+        "unused_nodes": isolated_nodes(graph),
     }
 
 

@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## Unreleased
 
+## 0.28.0
+
+### Added
+- `analyze` now reports nodes with no incident edge (`isolated_nodes` in JSON;
+  text lists them), so the inventory can be cleaned up. Aliases:
+  `orphan_nodes`, `unused_nodes`.
+- `isolated_nodes` helper in `cutproof.graph` (and `cutproof.controls`).
+
 ## 0.27.0
 
 ### Added
