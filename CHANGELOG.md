@@ -4,6 +4,15 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## Unreleased
 
+## 0.29.0
+
+### Added
+- `analyze` now reports node and edge choke points (`node_choke_points`,
+  `edge_choke_points` and aliases in JSON; text lists them with path counts),
+  so the nodes and edges that sit on the most attack paths can be prioritised.
+- `node_choke_points` and `edge_choke_points` helpers in `cutproof.graph`
+  (and `cutproof.controls`), with aliases for common names.
+
 ## 0.28.0
 
 ### Added

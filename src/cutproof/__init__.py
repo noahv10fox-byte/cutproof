@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-__version__ = "0.28.0"
+__version__ = "0.29.0"
 
 __all__ = [
     "ControlIndex",
@@ -23,14 +23,19 @@ __all__ = [
     "__version__",
     "build_control_index",
     "build_graph",
+    "choke_points",
+    "chokepoint_edges",
+    "chokepoint_nodes",
     "default_starts",
     "default_targets",
+    "edge_choke_points",
     "enumerate_paths",
     "expand_control",
     "instance_fingerprint",
     "invalid_controls",
     "isolated_nodes",
     "load_feed",
+    "node_choke_points",
     "orphan_nodes",
     "parse_feed",
     "solve_feed",
@@ -56,6 +61,11 @@ _EXPORTS = {
     "expand_control": (".controls", "expand_control"),
     "invalid_controls": (".controls", "invalid_controls"),
     "isolated_nodes": (".graph", "isolated_nodes"),
+    "node_choke_points": (".graph", "node_choke_points"),
+    "edge_choke_points": (".graph", "edge_choke_points"),
+    "choke_points": (".graph", "choke_points"),
+    "chokepoint_nodes": (".graph", "chokepoint_nodes"),
+    "chokepoint_edges": (".graph", "chokepoint_edges"),
     "orphan_nodes": (".graph", "orphan_nodes"),
     "unused_nodes": (".graph", "unused_nodes"),
     "instance_fingerprint": (".fingerprint", "instance_fingerprint"),

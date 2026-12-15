@@ -631,6 +631,7 @@ Hard caps and what happens when you reach them:
 * **Redundant controls.** A control whose removed edges are already covered by another control of equal or lower cost is reported in `redundant_controls` (JSON) and in the text output, so you can keep only the cheaper one.
 * **Invalid controls.** A control with an unknown type, a negative cost, or a parameter that points at a node that does not exist is reported in `invalid_controls` (JSON) and in the text output, so the catalog can be cleaned up.
 * **Isolated nodes.** A node declared in the inventory but with no incident edge is reported in `isolated_nodes` (JSON) and in the text output, so the inventory can be cleaned up.
+* **Choke points.** Nodes and edges that sit on the most enumerated paths are reported in `node_choke_points` and `edge_choke_points` (JSON) and in the text output, with their path counts, so the relationships and identities that carry the most routes can be prioritised first.
 * **Hashes are integrity checks.** They are not signatures and do not prove who produced a plan.
 
 ---

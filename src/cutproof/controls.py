@@ -154,5 +154,20 @@ def isolated_nodes(graph):
     return _isolated_nodes(graph)
 
 
+def node_choke_points(graph, starts, targets=None, top=None):
+    from .graph import node_choke_points as _node_choke_points
+
+    return _node_choke_points(graph, starts, targets, top=top)
+
+
+def edge_choke_points(graph, starts, targets=None, top=None):
+    from .graph import edge_choke_points as _edge_choke_points
+
+    return _edge_choke_points(graph, starts, targets, top=top)
+
+
 orphan_nodes = isolated_nodes
 unused_nodes = isolated_nodes
+choke_points = node_choke_points
+chokepoint_nodes = node_choke_points
+chokepoint_edges = edge_choke_points

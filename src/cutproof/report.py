@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
@@ -181,6 +182,34 @@ def render_analyze(
         for node_id in isolated:
             lines.append(f"  {node_id}")
         lines.append("")
+
+    node_counts: Counter[str] = Counter()
+    edge_counts: Counter[str] = Counter()
+    for path in pathset.paths:
+        for node_id in path.nodes[1:-1]:
+            node_counts[node_id] += 1
+        for edge_id in path.edges:
+            edge_counts[edge_id] += 1
+    node_chokes = [
+        node_id for node_id, _ in sorted(node_counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    edge_chokes = [
+        edge_id for edge_id, _ in sorted(edge_counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    if node_chokes:
+        lines.append("")
+        lines.append("Node choke points (nodes on the most paths)")
+        lines.append("-" * 78)
+        for node_id in node_chokes:
+            lines.append(f"  {node_id}  ({node_counts[node_id]} path(s))")
+        lines.append("")
+    if edge_chokes:
+        lines.append("")
+        lines.append("Edge choke points (edges on the most paths)")
+        lines.append("-" * 78)
+        for edge_id in edge_chokes:
+            lines.append(f"  {edge_id}  ({edge_counts[edge_id]} path(s))")
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 
@@ -228,6 +257,19 @@ def analyze_payload(
     useless = sorted(control.id for control in controls if not index.by_control.get(control.id, ()))
     redundant = _redundant_controls(controls, index)
     invalid = invalid_controls(graph, controls)
+    node_counts: Counter[str] = Counter()
+    edge_counts: Counter[str] = Counter()
+    for path in pathset.paths:
+        for node_id in path.nodes[1:-1]:
+            node_counts[node_id] += 1
+        for edge_id in path.edges:
+            edge_counts[edge_id] += 1
+    node_chokes = [
+        node_id for node_id, _ in sorted(node_counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    edge_chokes = [
+        edge_id for edge_id, _ in sorted(edge_counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
     return {
         "tool": "cutproof",
         "format": PLAN_SCHEMA,
@@ -268,6 +310,11 @@ def analyze_payload(
         "isolated_nodes": isolated_nodes(graph),
         "orphan_nodes": isolated_nodes(graph),
         "unused_nodes": isolated_nodes(graph),
+        "node_choke_points": node_chokes,
+        "choke_points": node_chokes,
+        "chokepoint_nodes": node_chokes,
+        "edge_choke_points": edge_chokes,
+        "chokepoint_edges": edge_chokes,
     }
 
 
