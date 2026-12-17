@@ -20,7 +20,7 @@ jobs:
         # examples/realistic-network.json keeps two blind paths that no control
         # can cut. fail-on: never keeps the step at 0 and lets the action upload
         # the SARIF itself.
-        uses: noahv10fox-byte/cutproof@v0.25.0
+        uses: noahv10fox-byte/cutproof@v0.26.0
         with:
           feed: examples/realistic-network.json
           version: "0.25.0"
@@ -48,7 +48,7 @@ jobs:
         # of level error counts as severity high, so the step must exit 1.
         # continue-on-error keeps the job going; `outcome` keeps the real
         # result ("failure") and the comparison step below reads it.
-        uses: noahv10fox-byte/cutproof@v0.25.0
+        uses: noahv10fox-byte/cutproof@v0.26.0
         with:
           feed: examples/realistic-network.json
           version: "0.25.0"
@@ -57,7 +57,7 @@ jobs:
         id: critical
         continue-on-error: true
         # No result is critical today, so this run of the same feed must exit 0.
-        uses: noahv10fox-byte/cutproof@v0.25.0
+        uses: noahv10fox-byte/cutproof@v0.26.0
         with:
           feed: examples/realistic-network.json
           version: "0.25.0"
