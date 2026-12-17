@@ -31,7 +31,7 @@ jobs:
         # /releases/download/vX/ never served them and `latest` stayed at the
         # last release someone published by hand. Publish it here instead, and
         # point at this tag so the run updates the release of the tag.
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
